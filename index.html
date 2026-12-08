@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>See ya re-scenexe!</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@700;900&family=Ubuntu:wght@700&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #cdcdcd;
+      font-family: 'Roboto', 'Ubuntu', system-ui, -apple-system, sans-serif;
+    }
+
+    canvas#i5 {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(
+        circle at center,
+        rgba(10, 14, 22, 0.22) 0%,
+        rgba(10, 14, 22, 0.48) 100%
+      );
+      pointer-events: none;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .title {
+      font-size: clamp(2.6rem, 10.5vw, 5.6rem);
+      font-weight: 900;
+      letter-spacing: 0.015em;
+      color: #ffffff;
+      line-height: 1.08;
+      -webkit-text-stroke: 0.14em #000000;
+      paint-order: stroke fill;
+      animation: floatText 6s ease-in-out infinite;
+    }
+
+    .subtext {
+      margin-top: 0.9rem;
+      font-size: clamp(1rem, 2.2vw, 1.65rem);
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+      -webkit-text-stroke: 0.2em #000000;
+      paint-order: stroke fill;
+      animation: floatText 6s ease-in-out infinite 0.4s;
+    }
+
+    @keyframes floatText {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="i5"></canvas>
+  <div class="vignette"></div>
+
+  <main class="overlay">
+    <h1 class="title">See ya re-scenexe!</h1>
+    <p class="subtext">check back here soon for whats to come</p>
+  </main>
+
+  <script>
+    const constants = (function (obj) {
+      obj.deg360 = Math.PI * 2;
+      obj.deg270 = Math.PI * 1.5;
+      obj.deg240 = Math.PI * 4 / 3;
+      obj.deg120 = Math.PI * 2 / 3;
+      obj.deg90 = Math.PI * 0.5;
+      obj.deg60 = Math.PI / 3;
+      obj.deg30 = Math.PI / 6;
+
+      obj.colors = {
+        'Black': 0,
+        'White': 16777215,
+        'Scenexe Damaging Aura Red': 16545398,
+        'Scenexe Healing Aura Green': 3716964,
+        'Scenexe Fallen Gray': 12632256,
+        'Scenexe Celestial Pink': 15824861,
+        'Scenexe Red Team': 15748948,
+        'Scenexe Blue Team': 45281,
+        'Scenexe Green Team': 715382,
+        'Scenexe Purple Team': 12484597,
+        'Scenexe Yellow Team': 16770155,
+        'Scenexe Barrel Gray': 10066329,
+        'Scenexe Spike Gray': 6252396,
+        'Scenexe Triangle Yellow': 16770155,
+        'Scenexe Square Red': 16545398,
+        'Scenexe Pentagon Blue': 7769340,
+        'Scenexe Hexagon Orange': 16557636,
+        'Scenexe Heptagon Green': 3716964,
+        'Scenexe Octagon Blue': 4875965,
+        'Scenexe Nonagon Purple': 6104925,
+        'Scenexe Decagon Gray': 1711148,
+        'Scenexe Hendecagon Blue': 393233,
+        'Scenexe Dodecagon Gray': 4208197,
+        'Scenexe Tridecagon White': 15592959,
+      };
+
+      obj.isEmpty = function (o) {
+        for (let k in o) {
+          if (Object.prototype.hasOwnProperty.call(o, k)) return false;
+        }
+        return true;
+      };
+
+      obj.toInt = function (r, g, b) {
+        if (r < 0) r = 0; else if (r > 255) r = 255;
+        if (g < 0) g = 0; else if (g > 255) g = 255;
+        if (b < 0) b = 0; else if (b > 255) b = 255;
+        return ((~~r) << 16) | ((~~g) << 8) | (~~b);
+      };
+
+      let scenexeWormholeLayer = 106;
+      let scenexePolygonLayer = 117;
+      let scenexeBulletLayer = 118;
+      let spikeLayer = obj.spikeLayer = -512;
+      let barrelLayer = obj.barrelLayer = -256;
+      let mountedLayer = obj.mountedLayer = 256;
+
+      obj.scenexePolygons = [
+        'Triangle', 'Square', 'Pentagon', 'Hexagon',
+        'Heptagon', 'Octagon', 'Nonagon', 'Decagon',
+        'Hendecagon', 'Dodecagon'
+      ];
+
+      const scenexeBaseBase = {
+        color: 'inherit',
+        type: 'polygon',
+        polygonData: { sides: 0, size: 1 },
+        stroke: 30,
+        fixedLineWidth: 4,
+        occlude: 'scenexeBaseBase'
+      };
+
+      const scenexeEntityData = {};
+
+      scenexeEntityData.scenexeMono = {
+        name: 'Mono',
+        render: [
+          {
+            type: 'barrel', btype: 3, x: 0, y: 0, w: 0.5, h: 1, d: 0,
+            data: { reload: 0.5, recoil: 0.5, offset: 0, bulletSpeed: 5.5, bulletSize: 1, bulletHealth: 5, bulletTime: 2, bulletDamage: 0.2 }
+          },
+          scenexeBaseBase
+        ],
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1, movementSpeed: 1 }
+      };
+
+      scenexeEntityData.scenexeTrapper = {
+        name: 'Trapper',
+        render: [
+          {
+            type: 'barrel', btype: 4, x: 0, y: 0, w: 0.65, h: 1, d: 0,
+            data: { reload: 3, recoil: 0.5, offset: 0, bulletSpeed: 4.5, bulletSize: 1, bulletHealth: 5, bulletTime: 12, bulletDamage: 0.13 }
+          },
+          scenexeBaseBase
+        ],
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 }
+      };
+
+      scenexeEntityData.scenexeCommander = {
+        name: 'Commander',
+        render: [
+          {
+            type: 'barrel', btype: 5, x: 0, y: 0, w: 0.5, h: 0.8, d: 0,
+            data: { reload: 3, recoil: 0.5, offset: 0, bulletSpeed: 2.5, bulletSize: 1, bulletHealth: 5, bulletDamage: 0.2, maxDrones: 3 }
+          },
+          scenexeBaseBase
+        ],
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 }
+      };
+
+      scenexeEntityData.scenexeBullet = {
+        name: 'Bullet',
+        render: [{ color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1 }, stroke: 30, fixedLineWidth: 4 }],
+        data: { healthBarType: 4, damageFlash: 2, removeType: 1, layer: scenexeBulletLayer }
+      };
+
+      scenexeEntityData.scenexeTrap = {
+        name: 'Trap',
+        render: [{ color: 'inherit', type: 'polygon', polygonData: { sides: 4, size: 1 }, stroke: 30, fixedLineWidth: 4 }],
+        data: { healthBarType: 4, damageFlash: 2, removeType: 1, layer: scenexeBulletLayer }
+      };
+
+      scenexeEntityData.scenexeDrone = {
+        name: 'Drone',
+        render: [{ color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1 }, stroke: 30, fixedLineWidth: 4 }],
+        data: { healthBarType: 4, damageFlash: 2, removeType: 1, layer: scenexeBulletLayer }
+      };
+
+      scenexeEntityData.scenexeGunnerCrasher = {
+        render: [
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+          {
+            render: [
+              { type: 'barrel', btype: 3, d: 0, w: 0.75, h: 1, x: 0, y: 0, data: { bulletColor: 14915526, reload: 1.5, recoil: 0, offset: 0, bulletSpeed: 11, bulletSize: 1, bulletTime: 2 } },
+              { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 }
+            ],
+            type: 'section', overrideColor: 10066329, x: 0, y: 0, d: 0, size: 0.4,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'auto', detectRange: 31, forgetRange: 36 },
+            layer: 256
+          }
+        ],
+        name: 'Gun Sentry',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1, sides: 3 }
+      };
+
+      scenexeEntityData.trapSentry = {
+        render: [
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+          { type: 'barrel', btype: 4, d: Math.PI, w: 0.65, h: 0.5, x: 0, y: 0, data: { bulletColor: 'inherit-top', reload: 1.5, recoil: 0.5, offset: 0, bulletSpeed: 4.5, bulletSize: 1, bulletTime: 12, wall: true } }
+        ],
+        name: 'Trap Sentry',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1, sides: 3 }
+      };
+
+      scenexeEntityData.scenexeDeltaGunner = {
+        render: [
+          { type: 'barrel', stype: 13, btype: 9, d: -1.0471975511965976, w: 0.1, h: 0.15, x: 0.5, y: 0.55, data: { visualOnly: true } },
+          { type: 'barrel', stype: 13, btype: 9, d: 1.0471975511965976, w: 0.1, h: 0.15, x: 0.5, y: -0.55, data: { visualOnly: true } },
+          {
+            type: 'barrel', stype: 4, btype: 7, d: Math.PI, w: 0.75, h: 0.6, x: 0, y: 0,
+            data: {
+              bulletCode: {
+                render: [
+                  { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 'inherit', type: 'polygon', polygonData: { sides: -4, size: 1.5, inner: 0.4, d: 0 }, x: 0, y: 0 },
+                  {
+                    render: [
+                      { type: 'barrel', btype: 3, d: 0, w: 0.4, h: 1, x: 0, y: -0.5, data: { bulletColor: 14915526, reload: 2, recoil: 0, offset: 0, bulletSpeed: 8.25, bulletSize: 1, bulletTime: 2 } },
+                      { type: 'barrel', btype: 3, d: 0, w: 0.4, h: 1, x: 0, y: 0.5, data: { bulletColor: 14915526, reload: 2, recoil: 0, offset: 0, bulletSpeed: 8.25, bulletSize: 1, bulletTime: 2 } },
+                      { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 }
+                    ],
+                    type: 'section', overrideColor: 10066329, x: 0, y: 0, d: 0, size: 0.6,
+                    rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'auto', detectRange: 26, forgetRange: 31 },
+                    layer: 256
+                  }
+                ],
+                data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+                radiantBase: { size: 1, sides: 1 }
+              },
+              bulletColor: 14915526, reload: 3.75, recoil: 0, offset: 0, bulletSpeed: 9, bulletSize: 0.66, bulletTime: 12, wall: true
+            }
+          },
+          { type: 'barrel', stype: 3, btype: 9, d: Math.PI, w: 0.2, h: 0.45, x: 0, y: 0, data: { visualOnly: true } },
+          { type: 'barrel', stype: 13, btype: 9, d: Math.PI, w: 0.1, h: 0.15, x: 0.5, y: -0.45, data: { visualOnly: true } },
+          { type: 'barrel', stype: 13, btype: 9, d: Math.PI, w: 0.1, h: 0.15, x: 0.5, y: 0.45, data: { visualOnly: true } },
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+          ...[-1.0471975511965976, 1.0471975511965976].map((d, idx) => ({
+            render: [
+              { type: 'barrel', btype: 3, d: 0, w: 0.25, h: 0.8, x: 0, y: -0.35, data: { bulletColor: 14915526, reload: 0.25, recoil: 0, offset: 0.33, bulletSpeed: 8.25, bulletSize: 1, bulletTime: 2 } },
+              { type: 'barrel', btype: 3, d: 0, w: 0.25, h: 0.8, x: 0, y: 0.35, data: { bulletColor: 14915526, reload: 0.25, recoil: 0, offset: 0, bulletSpeed: 8.25, bulletSize: 1, bulletTime: 2 } },
+              { type: 'barrel', btype: 3, d: 0, w: 0.25, h: 0.85, x: 0, y: 0, data: { bulletColor: 14915526, reload: 0.25, recoil: 0, offset: 0.66, bulletSpeed: 8.25, bulletSize: 1, bulletTime: 2 } },
+              { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 }
+            ],
+            type: 'section', overrideColor: 10066329, x: 0.25, y: idx === 0 ? -0.5 : 0.5, d, size: 0.5,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0 },
+            layer: 256
+          }))
+        ],
+        name: 'Delta Gunner',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1, color: 15824861 },
+        radiantBase: { size: 1, sides: 3 }
+      };
+
+      scenexeEntityData.scenexeRocketSmasher = {
+        render: [
+          { color: 6252396, layer: -512, type: 'polygon', polygonData: { sides: 6, size: 1.2, d: 0 }, stroke: 30, fixedLineWidth: 4, overrideRadiant: 0 },
+          {
+            type: 'barrel', stype: 10, btype: 6, d: 0, w: 0.8, h: 1, x: 0, y: 0,
+            data: {
+              bulletCode: {
+                render: [
+                  { type: 'barrel', btype: 3, d: -0.48673793486951666, w: 0.5, h: 0.8, x: 0, y: 0, data: { bulletColor: 'inherit-top', reload: 0.25, recoil: 0, bulletSpeed: 5.5, bulletSize: 1, bulletTime: 2 } },
+                  { type: 'barrel', btype: 3, d: 0.48673793486951666, w: 0.5, h: 0.8, x: 0, y: 0, data: { bulletColor: 'inherit-top', reload: 0.25, recoil: 0, bulletSpeed: 5.5, bulletSize: 1, bulletTime: 2 } },
+                  { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' }
+                ],
+                data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+                radiantBase: { size: 1, sides: 0 }
+              },
+              bulletColor: 'inherit-top', reload: 0.75, recoil: 0.1, offset: 0, bulletSpeed: 5.5, bulletSize: 0.5, bulletTime: 2
+            }
+          },
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' }
+        ],
+        name: 'Rocket-Smasher',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1.2, sides: 6 }
+      };
+
+      scenexeEntityData.scenexeSummoner = {
+        render: [
+          {
+            render: [
+              ...[2.356194490192345, -2.356194490192345, -0.7853981633974483, 0.7853981633974483].map(d => ({
+                type: 'barrel', stype: 5, btype: 8, d, w: 0.4, h: 0.45, x: 0, y: 0,
+                data: {
+                  bulletCode: {
+                    render: [
+                      { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+                      { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 'inherit', type: 'polygon', polygonData: { sides: 4, size: 1.5, d: 0.7853981633974483 }, x: 0, y: 0 }
+                    ],
+                    data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+                    radiantBase: { size: 1, sides: 0 }
+                  },
+                  bulletColor: 15714123, reload: 0.25, recoil: 0, offset: 0, bulletSpeed: 4.25, bulletSize: 0.33, maxDrones: 4, wall: true
+                }
+              })),
+              { color: 'inherit', type: 'polygon', polygonData: { sides: 4, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 }
+            ],
+            type: 'section', x: 0, y: 0, d: -0.7853981633974483, size: 1.4,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'constant', rotationSpeed: 0.39269908169872414 },
+            layer: 256
+          }
+        ],
+        name: 'Summoner',
+        data: { color: 15714123, healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1, sides: 1 }
+      };
+
+      scenexeEntityData.scenexeDefender = {
+        render: [
+          { color: 6252396, layer: -512, type: 'polygon', polygonData: { sides: 8, size: 1.3, d: 0 }, stroke: 30, fixedLineWidth: 4, overrideRadiant: 0 },
+          ...[0.5890486, 0.9817477, -0.9817477, -0.5890486, 2.1598449, 2.5525440, -2.5525440, -2.1598449].map(d => ({
+            type: 'barrel', btype: 5, d, w: 0.1, h: 0.2, x: 0.8, y: 0,
+            data: { bulletColor: 'inherit-top', reload: 3, recoil: 0.5, offset: 0.5, bulletSpeed: 4.5, bulletSize: 1, maxDrones: 4, wall: true }
+          })),
+          ...[0, 1.5707963, -1.5707963, 3.14159265].map(d => ({
+            type: 'barrel', btype: 10, d, w: 0.4, h: 0.3, x: 0.8, y: 0,
+            data: { bulletColor: 'inherit-top', reload: 3, recoil: 1, offset: 0, bulletSpeed: 1, bulletSize: 1, bulletTime: 1 }
+          })),
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+          { stroke: 30, fixedLineWidth: 4, color: 6252396, type: 'polygon', polygonData: { sides: 8, size: 0.8, d: 0 }, x: 0, y: 0, overrideRadiant: 0 },
+          { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 0.5, d: 0 }, x: 0, y: 0 }
+        ],
+        name: 'Defender',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1.3, sides: 8 }
+      };
+
+      const sancHealerBulletCode = {
+        render: [
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+          { type: 'scenexe-aura', x: 0, y: 0, d: 0, baseD: 0, auraD: 0, size: 0.6, baseSides: 0, auraSides: 0, auraSize: 4, auraInnerSize: 0.5, auraColor: 3716964, auraPassiveColor: 6252396, overrideRadiant: 0, auraRenderLayer: 1, auraAlpha: 0.3, auraPassiveAlpha: 0.09, rotationLock: true, layer: 256 }
+        ],
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1, sides: 0 }
+      };
+
+      scenexeEntityData.scenexeSanc = {
+        render: [
+          { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 0, type: 'polygon', polygonData: { sides: 6, size: 1.25, d: 0.5235987755982988 }, x: 0, y: 0 },
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+          {
+            render: [
+              ...[5.7595865, 5.2359877, 4.7123889, 4.1887902, 3.6651914, 3.14159265, 2.6179938, 2.0943951, 1.5707963, 1.0471975, 0.5235987, 0].map(d => ({
+                type: 'barrel', btype: 4, d, w: 0.4, h: 0.5, x: 0.5, y: 0,
+                data: { bulletColor: 'inherit-top', reload: 0.5, recoil: 0, offset: 0, bulletSpeed: 4.5, bulletSize: 1, bulletTime: 2, firingCondition: 1, wall: true }
+              })),
+              { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 }
+            ],
+            type: 'section', x: 0, y: 0, d: -1.5707963267948966, size: 1,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'constant', rotationSpeed: 0.39269908169872414 },
+            layer: 256
+          },
+          {
+            render: [-1.5707963267948966, Math.PI, 0, 1.5707963267948966].map(d => ({
+              type: 'barrel', stype: 3, btype: 6, d, w: 0.4, h: 0.7, x: 0, y: 0,
+              data: { bulletCode: sancHealerBulletCode, bulletColor: 'inherit-top', reload: 0.5, recoil: 0, offset: 0, bulletSpeed: 1, bulletSize: 1, bulletTime: 2, maxDrones: 3 },
+              color: 16711680
+            })),
+            type: 'section', overrideColor: 12632256, x: 0, y: 0, d: -1.5707963267948966, size: 0.5,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'constant', rotationSpeed: 0.7853981633974483 },
+            layer: 256
+          }
+        ],
+        name: 'Sanc',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1, color: 45281 },
+        radiantBase: { size: 1, sides: 0 }
+      };
+
+      const astralAngles = [Math.PI, -1.0471975511965976, 1.0471975511965976];
+      scenexeEntityData.scenexeAstral = {
+        render: [
+          {
+            render: [{
+              render: [
+                ...astralAngles.map(d => ({
+                  type: 'barrel', btype: 5, d, w: 0.45, h: 0.5, x: 0, y: 0,
+                  data: { bulletColor: 'inherit-top', reload: 6.75, recoil: 0, offset: 2, bulletSpeed: 1.5, bulletSize: 1, maxDrones: 4, wall: true }
+                })),
+                { color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 },
+                { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 6252396, type: 'polygon', polygonData: { sides: 6, size: 0.7, d: 0.5235987755982988 }, x: 0, y: 0 },
+                { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 6252396, type: 'polygon', polygonData: { sides: 3, size: 0.8, d: 0 }, x: 0, y: 0 }
+              ],
+              type: 'section', x: 0, y: 0, d: 0, size: 1,
+              rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'parent', behavior: 'fixed' },
+              layer: 256
+            }],
+            type: 'section', x: 0, y: 0, d: -1.5707963267948966, size: 1.5,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'constant', rotationSpeed: -0.39269908169872414 },
+            layer: 256
+          },
+          {
+            render: [
+              ...astralAngles.map(d => ({
+                render: [{
+                  render: [
+                    { type: 'barrel', btype: 3, d: 0, w: 0.2, h: 0.8, x: 0, y: -0.3, data: { bulletColor: 'inherit-top', reload: 0.45, recoil: 0, offset: 0, bulletSpeed: 6.6, bulletSize: 1, bulletTime: 2 } },
+                    { type: 'barrel', btype: 3, d: 0, w: 0.2, h: 0.8, x: 0, y: 0.3, data: { bulletColor: 'inherit-top', reload: 0.45, recoil: 0, offset: 0.5, bulletSpeed: 6.6, bulletSize: 1, bulletTime: 2 } },
+                    { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 },
+                    { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 6252396, type: 'polygon', polygonData: { sides: 0, size: 0.8, d: 0 }, x: 0, y: 0 }
+                  ],
+                  type: 'section', overrideColor: 10066329, x: 0.34, y: 0, d: 0, size: 0.5,
+                  rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'auto', detectRange: 26, forgetRange: 31 },
+                  layer: 256
+                }],
+                type: 'section', x: 0, y: 0, d, size: 1,
+                rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'parent', behavior: 'fixed' },
+                layer: 256
+              })),
+              {
+                render: [
+                  { color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 },
+                  { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 6252396, type: 'polygon', polygonData: { sides: 6, size: 0.7, d: 0.5235987755982988 }, x: 0, y: 0 },
+                  { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 6252396, type: 'polygon', polygonData: { sides: 3, size: 0.8, d: 0 }, x: 0, y: 0 }
+                ],
+                type: 'section', x: 0, y: 0, d: 0, size: 1,
+                rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'parent', behavior: 'fixed' },
+                layer: 256
+              }
+            ],
+            type: 'section', x: 0, y: 0, d: -1.5707963267948966, size: 1.25,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'constant', rotationSpeed: 0.39269908169872414 },
+            layer: 256
+          },
+          {
+            render: [
+              ...[0.4, -0.43, 0].flatMap(y => astralAngles.map(d => ({
+                type: 'barrel', stype: 9, btype: 5, d, w: 0.2, h: 0.35, x: 0, y,
+                data: { bulletColor: 'inherit-top', reload: 1.05, recoil: 0.5, offset: y === 0 ? 0 : 0.5, bulletSpeed: 4.5, bulletSize: 0.4, maxDrones: 4, wall: true }
+              }))),
+              { color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 },
+              { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 6252396, type: 'polygon', polygonData: { sides: 6, size: 0.575, d: 0.5235987755982988 }, x: 0, y: 0 },
+              { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 0.8, d: 0 }, x: 0, y: 0 },
+              { stroke: 30, fixedLineWidth: 4, color: 6252396, type: 'polygon', polygonData: { sides: 3, size: 0.65, d: 0 }, x: 0, y: 0, overrideRadiant: 0 },
+              { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 0.5, d: 0 }, x: 0, y: 0 },
+              { stroke: 30, fixedLineWidth: 4, alpha: 1, color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 0.3, d: 0 }, x: 0, y: 0 }
+            ],
+            type: 'section', x: 0, y: 0, d: -1.5707963267948966, size: 1,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'constant', rotationSpeed: -0.39269908169872414 },
+            layer: 256
+          }
+        ],
+        name: 'Astral Celestial',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1, sides: 1 }
+      };
+
+      const skimmerRocketCode = {
+        render: [
+          ...[1.5707963267948966, -1.5707963267948966, -2.530727415391778, 2.530727415391778].map(d => ({
+            type: 'barrel', btype: 3, d, w: 0.4, h: 0.8, x: 0, y: 0,
+            data: { bulletColor: 'inherit-top', reload: 0.25, recoil: 0, bulletSpeed: 5.5, bulletSize: 1, bulletTime: 2 }
+          })),
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' }
+        ],
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1 },
+        radiantBase: { size: 1, sides: 0 }
+      };
+
+      scenexeEntityData.scenexeSkimmer = {
+        render: [
+          { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase' },
+          ...[-Math.PI, 1.0471975511965979, -1.0471975511965979].map(d => ({
+            render: [
+              { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 },
+              {
+                render: [
+                  { type: 'barrel', stype: 5, btype: 9, d: 0, w: 0.7, h: 0.9, x: 0, y: 0, data: { visualOnly: true } },
+                  { type: 'barrel', stype: 3, btype: 6, d: 0, w: 0.8, h: 0.8, x: 0, y: 0, data: { bulletCode: skimmerRocketCode, bulletColor: 15108461, reload: 1.5, recoil: 0, bulletSpeed: 5.5, bulletSize: 1, bulletTime: 2 } },
+                  { color: 'inherit', type: 'polygon', polygonData: { sides: 0, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 }
+                ],
+                type: 'section', x: 0.8, y: 0, d: 0, size: 1,
+                rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'auto', detectRange: 26, forgetRange: 26 },
+                layer: 256
+              },
+              {
+                render: [{ color: 'inherit', type: 'polygon', polygonData: { sides: 3, size: 1, d: 0 }, stroke: 30, fixedLineWidth: 4, occlude: 'scenexeBaseBase', overrideRadiant: 0 }],
+                type: 'section', x: 0, y: 0, d: -Math.PI, size: 2,
+                rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'parent', behavior: 'fixed' },
+                layer: 256
+              }
+            ],
+            type: 'section', x: 0, y: 0, d, size: 1,
+            rotationData: { rangeRelative: 'top', defaultDirection: 0, relative: 'none', behavior: 'constant', rotationSpeed: 0.39269908169872414 },
+            layer: 256
+          }))
+        ],
+        name: 'Elite Skimmer',
+        data: { healthBarType: 2, damageFlash: 2, removeType: 1, color: 15108461 },
+        radiantBase: { size: 1, sides: 0 }
+      };
+
+      scenexeEntityData.scenexeWormholeA = {
+        name: 'Wormhole',
+        render: [
+          {
+            type: 'array-animated', repeat: 2, speed: -1,
+            animateSize: [[0, 4], [1, 1]],
+            animateAlpha: [[0, 0], [0.5, 0.2], [1, 0.2]],
+            render: [
+              { color: 'inherit', stroke: 30, fixedLineWidth: 4, type: 'polygon', polygonData: { sides: 0, size: 1 } }
+            ]
+          },
+          {
+            color: 65793, stroke: 30, fixedLineWidth: 4, type: 'polygon', polygonData: { sides: 0, size: 1 }, damageFlashType: 1,
+            particles: { type: 'radial-out', layer: 'under', rsize: 1, amount: 0.65, speed: 0.06, absoluteSpeed: 0, minSize: 0.33, maxSize: 0.53, time: 50, anchor: true, radiant: 'inherit' }
+          }
+        ],
+        data: { damageFlash: 1, removeType: 1, healthBarType: 2, layer: scenexeWormholeLayer }
+      };
+
+      scenexeEntityData.scenexeWormholeB = {
+        name: 'Wormhole',
+        render: [
+          {
+            type: 'array-animated', repeat: 2, speed: 2,
+            animateSize: [[0, 6], [1, 1]],
+            animateAlpha: [[0, 0], [0.5, 0.2], [1, 0.2]],
+            render: [{ color: 'inherit', stroke: 30, fixedLineWidth: 4, type: 'polygon', polygonData: { sides: 0, size: 1 } }]
+          },
+          { type: 'polygon', color: 16777215, stroke: 30, fixedLineWidth: 4, rotationLock: true, rotationOscillate: { angularSpeed: 0.04, angularOffset: Math.PI / 2, speed: 20, offset: 0 }, polygonData: { sides: -3, size: 4, inner: 0.1 } },
+          { type: 'polygon', color: 16777215, stroke: 30, fixedLineWidth: 4, rotationLock: true, rotationSpeed: -1.6, sizeOscillate: { angularSpeed: 4, angularOffset: Math.PI, speed: 0.5, offset: 2 }, polygonData: { sides: -6, size: 1, inner: 0.5 } },
+          { type: 'polygon', color: 16777215, stroke: 30, fixedLineWidth: 4, rotationLock: true, rotationSpeed: 1.6, sizeOscillate: { angularSpeed: 4, angularOffset: 0, speed: 0.5, offset: 2 }, polygonData: { sides: -6, size: 1, inner: 0.5 } },
+          { type: 'polygon', color: 65793, stroke: 30, fixedLineWidth: 4, rotationLock: true, rotationSpeed: -0.4, polygonData: { sides: -8, size: 1.3, inner: 0.30769230769 }, damageFlashType: 1 },
+          { type: 'polygon', color: 65793, stroke: 30, fixedLineWidth: 4, rotationLock: true, rotationSpeed: 0.4, polygonData: { sides: -6, size: 1.6, inner: 0.25 }, damageFlashType: 1 },
+          {
+            color: 65793, stroke: 30, fixedLineWidth: 4, type: 'polygon', polygonData: { sides: 0, size: 1 }, damageFlashType: 1,
+            particles: { type: 'radial-in', layer: 'under', rsize: 1, amount: 0.45, speed: 0.08, absoluteSpeed: 0, minSize: 0.33, maxSize: 0.53, time: 50, anchor: true, radiant: 'inherit' }
+          },
+          { type: 'polygon', color: 65793, rotationLock: true, rotationSpeed: -0.4, polygonData: { sides: -8, size: 1.3, inner: 0.30769230769 }, fixedSizeIncrease: -8, damageFlashType: 1 },
+          { type: 'polygon', color: 65793, rotationLock: true, rotationSpeed: 0.4, polygonData: { sides: -6, size: 1.6, inner: 0.25 }, fixedSizeIncrease: -7, damageFlashType: 1 }
+        ],
+        data: { healthBarType: 2, damageFlash: 1, removeType: 1, layer: scenexeWormholeLayer }
+      };
+
+      scenexeEntityData.scenexeWormholeD = {
+        name: 'Wormhole',
+        render: [
+          {
+            type: 'array-animated', repeat: 2, speed: -0.57142857142,
+            animateSize: [[0, 2], [1, 1]],
+            animateAlpha: [[0, 0], [0.5, 0.2], [1, 0.2]],
+            render: [{ color: 'inherit', stroke: 30, fixedLineWidth: 4, type: 'polygon', polygonData: { sides: 0, size: 1 } }]
+          },
+          { color: 'inherit', stroke: 30, fixedLineWidth: 4, rotationLock: true, rotationOscillate: { angularSpeed: 0.00028571428, angularOffset: 0, speed: 1000, offset: 0 }, type: 'polygon', polygonData: { sides: -12, size: 1.1, inner: 0.90909090909 } },
+          {
+            color: 65793, stroke: 30, fixedLineWidth: 4, rotationLock: true, type: 'polygon', overrideRadiant: 0, polygonData: { sides: 0, size: 1 },
+            particles: { type: 'radial-out', layer: 'under', rsize: 1, amount: 0.45, speed: 0.01, absoluteSpeed: 0, minSize: 0.166, maxSize: 0.266, time: 50, offset: 0.9, anchor: true, radiant: 'inherit' }
+          },
+          {
+            type: 'array-animated', repeat: 4, speed: 0.85714285714,
+            animateSize: [[0, 1], [1, 0]],
+            animateDarkness: [[0, 1], [1, 0]],
+            render: [{ color: 'inherit', stroke: 30, fixedLineWidth: 4, type: 'polygon', polygonData: { sides: 0, size: 1 } }]
+          }
+        ],
+        radiantBase: { size: 0 },
+        data: { damageFlash: 1, removeType: 1, healthBarType: 2, layer: scenexeWormholeLayer }
+      };
+
+      scenexeEntityData.scenexeWormholeE = {
+        name: 'Wormhole',
+        render: [{ type: 'rift', x: 0, y: 0, size: 4, color: 'inherit', overrideRadiant: 0 }],
+        data: { damageFlash: 1, removeType: 1, healthBarType: 2, layer: scenexeWormholeLayer, renderSize: 4 }
+      };
+
+      for (let i = 0; i < obj.scenexePolygons.length; i++) {
+        let name = obj.scenexePolygons[i];
+        scenexeEntityData['scenexe' + name] = {
+          name,
+          render: [{ color: 'inherit', stroke: 30, fixedLineWidth: 4, type: 'polygon', polygonData: { sides: i + 3, size: 1 } }],
+          data: { healthBarType: 2, damageFlash: 2, removeType: 1, layer: scenexePolygonLayer },
+          radiantBase: { sides: i + 3 }
+        };
+        scenexeEntityData['scenexeHollow' + name] = {
+          name: 'Hollow ' + name,
+          render: [{
+            color: 'inherit', stroke: 30, fixedLineWidth: 4, type: 'path',
+            joints: [
+              { type: 'polygon', polygonData: { sides: i + 3, size: 1 } },
+              { type: 'polygon', polygonData: { sides: i + 3, size: 0.5, reverseJoints: true } }
+            ]
+          }],
+          data: { healthBarType: 2, damageFlash: 2, removeType: 1, layer: scenexePolygonLayer, hollow: 0.5 * Math.cos(Math.PI / (i + 3)) },
+          radiantBase: { sides: i + 3 }
+        };
+      }
+
+      obj.rEntityData = { ...scenexeEntityData };
+      obj.reverseMap = {};
+      obj.map = [];
+      let n = {}, idx = 0;
+      for (let id in obj.rEntityData) {
+        obj.map.push(id);
+        n[idx] = obj.rEntityData[id];
+        obj.reverseMap[id] = idx;
+        idx++;
+      }
+      obj.rEntityData = n;
+      obj.entityData = { ...obj.rEntityData };
+
+      function resolveAnimation(a, s) {
+        let l = a.length;
+        if (l <= 0) return 0;
+        if (l <= 1 || s <= 0) return a[0][1];
+        if (s >= 1) return a[l - 1][1];
+        for (let i = 1; i < l; i++) {
+          let t = a[i];
+          if (s <= t[0]) {
+            let y = a[i - 1];
+            let o = (s - y[0]) / (t[0] - y[0]);
+            return o * t[1] + (1 - o) * y[1];
+          }
+        }
+        return a[l - 1][1];
+      }
+
+      obj.uid = Symbol();
+      obj.render2 = Symbol();
+      obj.symbol = Symbol();
+      obj.selected = Symbol();
+      obj.source = Symbol();
+      obj.node = Symbol();
+      obj.classS = Symbol();
+
+      obj.defaultBarrels = {
+        '-1': { render: [], class: 0, default: {} },
+        3: {
+          render: [{
+            parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+            recoilData: { x: -0.15 },
+            joints: [{ type: 'moveTo', x: 0, y: 1 }, { type: 'lineTo', x: 2, y: 1 }, { type: 'lineTo', x: 2, y: -1 }, { type: 'lineTo', x: 0, y: -1 }, { type: 'lineTo', x: 0, y: 1 }]
+          }],
+          class: 0, default: { bulletSize: 1 }
+        },
+        4: {
+          render: [{
+            parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+            recoilData: { x: -0.15 },
+            joints: [
+              { type: 'moveTo', x: 0, y: 0.5 }, { type: 'lineTo', x: 1.5, y: 0.5 }, { type: 'lineTo', x: 2, y: 1 },
+              { type: 'lineTo', x: 2, y: -1 }, { type: 'lineTo', x: 1.5, y: -0.5 }, { type: 'lineTo', x: 0, y: -0.5 },
+              { type: 'lineTo', x: 0, y: 0.5 }, { type: 'moveTo', x: 1.5, y: 0.5 }, { type: 'lineTo', x: 1.5, y: -0.5 }
+            ]
+          }],
+          class: 1, default: { bulletSize: 1 }
+        },
+        5: {
+          render: [{
+            parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+            recoilData: { x: -0.15 },
+            joints: [{ type: 'moveTo', x: 0, y: 0.5 }, { type: 'lineTo', x: 2, y: 1 }, { type: 'lineTo', x: 2, y: -1 }, { type: 'lineTo', x: 0, y: -0.5 }, { type: 'lineTo', x: 0, y: 0.5 }]
+          }],
+          class: 2, default: { bulletSize: 1 }
+        },
+        6: {
+          render: [
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [{ type: 'moveTo', x: 1.333333, y: -0.5 }, { type: 'lineTo', x: 1.666667, y: -1 }, { type: 'lineTo', x: 1.666667, y: 1 }, { type: 'lineTo', x: 1.333333, y: 0.5 }]
+            },
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [
+                { type: 'moveTo', x: 0, y: 1 }, { type: 'lineTo', x: 1.333333, y: 1 }, { type: 'lineTo', x: 1.333333, y: -1 }, { type: 'lineTo', x: 0, y: -1 }, { type: 'lineTo', x: 0, y: 1 },
+                { type: 'moveTo', x: 1.666667, y: -1 }, { type: 'lineTo', x: 2, y: -1 }, { type: 'lineTo', x: 2, y: 1 }, { type: 'lineTo', x: 1.666667, y: 1 }, { type: 'lineTo', x: 1.666667, y: -1 }
+              ]
+            }
+          ],
+          class: 0, default: { bulletSize: 1 }
+        },
+        7: {
+          render: [
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [{ type: 'moveTo', x: 1.333333, y: -0.5 }, { type: 'lineTo', x: 1.666667, y: -1 }, { type: 'lineTo', x: 1.666667, y: 1 }, { type: 'lineTo', x: 1.333333, y: 0.5 }]
+            },
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [
+                { type: 'moveTo', x: 0, y: 0.5 }, { type: 'lineTo', x: 1.333333, y: 0.5 }, { type: 'lineTo', x: 1.333333, y: -0.5 }, { type: 'lineTo', x: 0, y: -0.5 }, { type: 'lineTo', x: 0, y: 0.5 },
+                { type: 'moveTo', x: 1.666667, y: -1 }, { type: 'lineTo', x: 2, y: -1 }, { type: 'lineTo', x: 2, y: 1 }, { type: 'lineTo', x: 1.666667, y: 1 }, { type: 'lineTo', x: 1.666667, y: -1 }
+              ]
+            }
+          ],
+          class: 1, default: { bulletSize: 1 }
+        },
+        8: {
+          render: [
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [{ type: 'moveTo', x: 1.333333, y: -0.7 }, { type: 'lineTo', x: 1.666667, y: -0.7 }, { type: 'lineTo', x: 1.666667, y: 0.7 }, { type: 'lineTo', x: 1.333333, y: 0.7 }]
+            },
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [
+                { type: 'moveTo', x: 0, y: 1 }, { type: 'lineTo', x: 1.333333, y: 1 }, { type: 'lineTo', x: 1.333333, y: -1 }, { type: 'lineTo', x: 0, y: -1 }, { type: 'lineTo', x: 0, y: 1 },
+                { type: 'moveTo', x: 1.666667, y: -1 }, { type: 'lineTo', x: 2, y: -1 }, { type: 'lineTo', x: 2, y: 1 }, { type: 'lineTo', x: 1.666667, y: 1 }, { type: 'lineTo', x: 1.666667, y: -1 }
+              ]
+            }
+          ],
+          class: 2, default: { bulletSize: 1 }
+        },
+        9: {
+          render: [{
+            parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+            recoilData: { x: -0.15 },
+            joints: [{ type: 'moveTo', x: 0, y: 1 }, { type: 'lineTo', x: 2, y: 0.5 }, { type: 'lineTo', x: 2, y: -0.5 }, { type: 'lineTo', x: 0, y: -1 }, { type: 'lineTo', x: 0, y: 1 }]
+          }],
+          class: -1, default: { bulletSize: 1 }
+        },
+        10: {
+          render: [
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [{ type: 'moveTo', x: 1.333333, y: -0.7 }, { type: 'lineTo', x: 1.666667, y: -0.7 }, { type: 'lineTo', x: 1.666667, y: 0.7 }, { type: 'lineTo', x: 1.333333, y: 0.7 }]
+            },
+            {
+              parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+              recoilData: { x: -0.15 },
+              joints: [
+                { type: 'moveTo', x: 0, y: 0.5 }, { type: 'lineTo', x: 1.333333, y: 1 }, { type: 'lineTo', x: 1.333333, y: -1 }, { type: 'lineTo', x: 0, y: -0.5 }, { type: 'lineTo', x: 0, y: 0.5 },
+                { type: 'moveTo', x: 1.666667, y: -1 }, { type: 'lineTo', x: 2, y: -0.5 }, { type: 'lineTo', x: 2, y: 0.5 }, { type: 'lineTo', x: 1.666667, y: 1 }, { type: 'lineTo', x: 1.666667, y: -1 }
+              ]
+            }
+          ],
+          class: -1, default: { bulletSize: 1 }
+        },
+        13: {
+          render: [{
+            parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+            recoilData: { x: -0.15 },
+            joints: [{ type: 'moveTo', x: 0, y: 1 }, { type: 'lineTo', x: 2, y: 0 }, { type: 'lineTo', x: 0, y: -1 }, { type: 'lineTo', x: 0, y: 1 }]
+          }],
+          class: -1, default: { bulletSize: 1 }
+        },
+        15: {
+          render: [{
+            parentVisualInherit: true, color: 10066329, overrideRadiant: 0, stroke: 30, fixedLineWidth: 4, type: 'path',
+            recoilData: { w: 0.5, h: 0.5, x: 0.5 },
+            joints: [{ type: 'moveTo', x: 0, y: 1 }, { type: 'lineTo', x: 2, y: 1 }, { type: 'lineTo', x: 2, y: -1 }, { type: 'lineTo', x: 0, y: -1 }, { type: 'lineTo', x: 0, y: 1 }]
+          }],
+          class: 2, default: { bulletSize: 1 }
+        }
+      };
+
+      obj.renderSort = function (a, b) {
+        return (a.layer || 0) - (b.layer || 0);
+      };
+
+      const flatten = obj.flatten = function (render, barrels, tbarrels, sections, tsections, auras, tauras, id, parts, parent, ic) {
+        if (render.overrideColor >= 0) ic = render;
+        if (render.overrideColor === 'inherit-top') ic = false;
+        let or = render;
+        render = { ...render };
+        if (or[obj.source]) render[obj.source] = or[obj.source];
+        if (ic) render.inheritColor = ic;
+
+        if (render.type === 'barrel') {
+          if (!(render.layer <= 0 || render.layer >= 0)) render.layer = barrelLayer;
+          if (!render.render) {
+            let t = obj.defaultBarrels[render.btype];
+            let t2 = obj.defaultBarrels[render.stype] || t;
+            if (t2 && t2.render) render[obj.render2] = t2.render.slice(0);
+            if (t && t.default) {
+              render.data = render.data ? { ...render.data } : {};
+              for (let k in t.default) {
+                if (k in render.data) {
+                  if (k === 'bulletSize') render.data[k] *= t.default[k];
+                } else {
+                  render.data[k] = t.default[k];
+                }
+              }
+            }
+            render[obj.classS] = t ? (t.class || 0) : 0;
+          }
+          render[obj.node] = parent;
+        }
+
+        if (parts) {
+          render[obj.uid] = parts.length;
+          parts.push(render);
+        }
+
+        if (render.type === 'array-animated') {
+          let r = render.render || render[obj.render2];
+          render.render = [];
+          let max = render.repeat > 0 ? render.repeat : 1;
+          render.rmax = max;
+          render.imax = 1 / max;
+          for (let i = 0; i < max; i++) {
+            render.render.push({ type: 'transform', x: 0, y: 0, size: 1, render: r });
+          }
+        } else if (render.type === 'scenexe-aura') {
+          let r2 = [];
+          if (!render.hideBase) {
+            let base = {
+              color: render.baseColor >= 0 ? render.baseColor : obj.colors['Scenexe Barrel Gray'],
+              type: 'polygon',
+              polygonData: { sides: render.baseSides, size: render.size, inner: render.baseSidesInnerSize ?? 0.5, d: render.baseD },
+              stroke: 30, fixedLineWidth: 4
+            };
+            if (base.polygonData.sides !== 1 && base.polygonData.size !== 0) r2.push(base);
+          }
+          if (!render.hideBase || render.showInnerWhenBaseHidden) {
+            let inner = {
+              color: render.auraInnerColor >= 0 ? render.auraInnerColor : render.auraColor,
+              passiveColor: render.auraPassiveColor,
+              type: 'polygon',
+              polygonData: { sides: render.auraInnerSides ?? render.auraSides, size: render.auraInnerSize * render.size, inner: render.auraInnerSidesInnerSize ?? 0.5, d: render.auraD },
+              stroke: 30, fixedLineWidth: 4
+            };
+            if (inner.polygonData.sides !== 1 && inner.polygonData.size !== 0) r2.push(inner);
+          }
+          let aura = {
+            aura: true,
+            color: render.auraColor,
+            passiveColor: render.auraPassiveColor,
+            type: 'polygon',
+            polygonData: { sides: render.auraSides, size: render.auraSize, inner: render.auraSidesInnerSize ?? 0.5, d: render.auraD },
+            auraSize: render.auraSize,
+            stroke: 30, fixedLineWidth: 4,
+            alpha: render.auraAlpha,
+            passiveAlpha: render.auraPassiveAlpha,
+            renderLayer: render.auraRenderLayer ?? render.renderLayer
+          };
+          if (aura.polygonData.sides === 1 || aura.polygonData.size === 0 || render.hideAura) aura.skipRender = true;
+          r2.push(aura);
+          let r = flatten(
+            { ...render, size: 1, type: 'transform', scenexeAura: true, auraRef: aura, render: r2 },
+            false, false, false, false, false, false, id, parts, parent, ic
+          );
+          r[obj.source] = or;
+          r.auraRef[obj.node] = parent;
+          if (tauras) {
+            r.auraId = tauras.length;
+            tauras.push(r);
+            if (auras) auras.push(r);
+          }
+          render = r;
+        } else if (render.type === 'polygon') {
+          let data = render.polygonData;
+          render[obj.source] = or;
+          render.size = data.size;
+          let sides = data.sides;
+          if (sides === 0) {
+            render.type = 'path';
+            render.joints = [{ type: 'ellipse', x: data.x || 0, y: data.y || 0, width: data.size, height: data.size, reverse: data.reverseJoints }];
+          } else if (sides > 0) {
+            render.type = 'path';
+            render.joints = [];
+            let r = 1 / sides, d = data.d || 0, x = data.x || 0, y = data.y || 0, k = r * obj.deg360;
+            for (let i = 0; i < sides; i++) {
+              let p = i * k + d;
+              render.joints.push({ type: 'lineTo', x: x + data.size * Math.cos(p), y: y + data.size * Math.sin(p) });
+            }
+            render.joints.push({ ...render.joints[0] });
+            if (data.reverseJoints) render.joints.reverse();
+            render.joints[0].type = 'moveTo';
+          } else if (sides < 0) {
+            render.type = 'path';
+            render.joints = [];
+            let r = 1 / -sides, hr = r * Math.PI, d = data.d || 0, x = data.x || 0, y = data.y || 0, k = r * obj.deg360;
+            for (let i = 0; i < -sides; i++) {
+              let p = i * k + d;
+              render.joints.push({ type: 'lineTo', x: x + data.size * Math.cos(p), y: y + data.size * Math.sin(p) });
+              let u = p + hr, j = data.size * data.inner;
+              render.joints.push({ type: 'lineTo', x: x + j * Math.cos(u), y: y + j * Math.sin(u) });
+            }
+            render.joints.push({ ...render.joints[0] });
+            if (data.reverseJoints) render.joints.reverse();
+            render.joints[0].type = 'moveTo';
+          }
+        } else if (render.type === 'path') {
+          let newJoints = [], modified = false;
+          render[obj.source] = or;
+          for (let i = 0, l = render.joints.length; i < l; i++) {
+            let ojoint = render.joints[i];
+            let joint = flatten(ojoint);
+            if (joint.joints) {
+              modified = true;
+              newJoints.push(...joint.joints);
+            } else {
+              newJoints.push(ojoint);
+            }
+          }
+          if (modified) render.joints = newJoints;
+        } else if (render.type === 'barrel') {
+          render[obj.source] = or;
+          if (tbarrels && (!render.data || !render.data.visualOnly)) {
+            render.barrelId = tbarrels.length;
+            tbarrels.push(render);
+            if (barrels) barrels.push(render);
+          }
+        } else if (render.type === 'section') {
+          render[obj.node] = parent;
+          render[obj.source] = or;
+          if (tsections && render.rotationData && render.rotationData.behavior && render.rotationData.behavior !== 'fixed') {
+            render.sectionId = tsections.length;
+            tsections.push(render);
+            if (sections) sections.push(render);
+          }
+        }
+
+        render.source = id;
+        if (render.render || render[obj.render2]) {
+          let or2 = render.render ? (render.render = render.render.slice(0)) : (render[obj.render2] = render[obj.render2].slice(0));
+          for (let u = 0, l = or2.length; u < l; u++) {
+            or2[u] = flatten(or2[u], barrels, tbarrels, sections, tsections, auras, tauras, id, parts, render, ic);
+          }
+          or2.sort(obj.renderSort);
+        }
+        return render;
+      };
+
+      obj.radiantStars = [
+        flatten({ type: 'polygon', polygonData: { sides: -6, size: 1, inner: 0.5 } }),
+        flatten({ type: 'polygon', polygonData: { sides: -3, size: 1, inner: 0.4 } })
+      ];
+      obj.particles = {};
+      for (let i = -20; i <= 20; i++) {
+        obj.particles[i] = flatten({ type: 'polygon', polygonData: { sides: i, size: 1, inner: 0.5 } });
+      }
+
+      function clone(o) {
+        if (null == o || 'object' !== typeof o) return o;
+        let copy = o.constructor();
+        for (let attr in o) {
+          if (Object.prototype.hasOwnProperty.call(o, attr)) copy[attr] = o[attr];
+        }
+        return copy;
+      }
+
+      obj.format = function (d, i, b, s, a) {
+        if (!d.render || !d.render.slice) d.render = [];
+        let r = d.render = d.render.slice(0);
+        d.barrels = [];
+        d.tbarrels = b = b || [];
+        d.sections = [];
+        d.tsections = s = s || [];
+        d.auras = [];
+        d.tauras = a = a || [];
+        for (let u = 0, l = r.length; u < l; u++) {
+          r[u] = flatten(r[u], d.barrels, b, d.sections, s, d.auras, a, i, d.parts, d);
+        }
+        r.sort(obj.renderSort);
+        if (d.radiantBase) {
+          if (d.radiantBase.size === 0) {
+            d.radiantBase = false;
+          } else {
+            d.radiantBase = flatten({
+              type: 'polygon',
+              polygonData: { sides: d.radiantBase.sides, size: d.radiantBase.size >= 0 ? d.radiantBase.size : 1 }
+            });
+          }
+        } else {
+          d.radiantBase = flatten({ type: 'polygon', polygonData: { sides: 0, size: 1 } });
+        }
+        return d;
+      };
+
+      obj.getSymbol = function (d, i, b, s, a) {
+        if (!d) return;
+        if (d[obj.symbol]) return d[obj.symbol];
+        let l = clone(d);
+        l.parts = [l];
+        l[obj.uid] = 0;
+        let k = obj.format(l, i, b, s, a);
+        if (!k.data) k.data = {};
+        return d[obj.symbol] = k;
+      };
+
+      obj.updateData = function (entity, customDef) {
+        let subtype = typeof entity.subtype === 'string' ? obj.reverseMap[entity.subtype] : entity.subtype;
+        entity.subtype = subtype;
+        let def = customDef || obj.entityData[subtype];
+        entity.partData = { [subtype]: [entity] };
+        let data = obj.getSymbol(def, subtype);
+        entity.ref = data;
+        entity.data = {
+          hollow: 0, size: 1, renderSize: 1, layer: 127,
+          ...(data ? data.data : {})
+        };
+        entity.radiantBase = data ? data.radiantBase : false;
+      };
+
+      obj.resolveOscillator = function (o, defaultValue, now) {
+        return o ? Math.sin(now * 0.001 * o.angularSpeed + (o.angularOffset || 0)) * o.speed + (o.offset || 0) : defaultValue;
+      };
+
+      obj.getRotation = function (d, o, o2, now) {
+        return (o.d || 0) + (o2.rotate || 0) + (o.rotationLock ? 0 : (d || 0)) + (o.rotationSpeed ? o.rotationSpeed * now * 0.001 : 0) + obj.resolveOscillator(o.rotationOscillate, 0, now);
+      };
+
+      obj.updatePath = function (entity, entity2, parent, dt, sTicks, now, partial, client, cameraX, cameraY, gameW, gameH, gameScale, iGameScale, updateJoints, addParticle, fd, wm, hm, topd, as, forceScale, visualInherit) {
+        if (!partial) {
+          entity2.rx = (entity.x - cameraX) * gameScale + gameW;
+          entity2.ry = (entity.y - cameraY) * gameScale + gameH;
+        }
+        if (!(forceScale >= 0)) forceScale = 1;
+        if (!(wm >= 0)) wm = 1;
+        if (!(hm >= 0)) hm = 1;
+        as = as || 0;
+        let bounds = entity2.bounds || (entity2.bounds = {});
+        bounds.left = bounds.right = entity2.rx;
+        bounds.top = bounds.bottom = entity2.ry;
+
+        let e2 = (entity === parent ? entity.ref : entity);
+        if (!e2) return;
+        let render = e2.render || e2[obj.render2];
+        if (!render) return;
+
+        let d = entity2.rd, cos = Math.cos(d), sin = Math.sin(d), size = entity2.radius * parent.sizeM;
+
+        for (let i = 0, len = render.length; i < len; i++) {
+          let o = render[i], l = 0, aspect = as + (o.aspect || 0);
+          let pd = parent.partData[o.source];
+          if (!pd) continue;
+          let partData = pd[o[obj.uid]];
+          if (!partData) partData = pd[o[obj.uid]] = { ref: o };
+
+          let co = o.parentVisualInherit ? visualInherit : null;
+          let visualInherit2 = o.parentVisualInherit ? visualInherit : o;
+          if (!co || !(co.fixedLineWidth >= 0 || co.lineWidth >= 0)) co = o;
+
+          if (co.fixedLineWidth) l = co.fixedLineWidth * gameScale * forceScale;
+          else if (co.lineWidth) l = co.lineWidth * size * gameScale;
+          if (!co.reverseOrder) l *= 0.5;
+
+          partData.rw = wm * ((o.w >= 0 || o.w <= 0) ? o.w : 1);
+          partData.rh = hm * ((o.h >= 0 || o.h <= 0) ? o.h : 1);
+          partData.rlw = l * 1.85;
+
+          if (o.type === 'rift') {
+            let m = gameScale;
+            let dx = (o.x * cos - o.y * sin) * entity2.radius;
+            let dy = (o.y * cos + o.x * sin) * entity2.radius;
+            partData.gx = entity.x + dx;
+            partData.gy = entity.y + dy;
+            partData.rx = entity2.rx + m * dx;
+            partData.ry = entity2.ry + m * dy;
+            partData.radius = o.size * entity2.radius;
+            partData.gradius = partData.radius * m;
+            partData.anchor = entity;
+            let rr = partData.gradius * 10;
+            partData.bounds = { left: partData.rx - rr, right: partData.rx + rr, top: partData.ry + rr, bottom: partData.ry - rr };
+            if (partData.bounds.left < bounds.left) bounds.left = partData.bounds.left;
+            if (partData.bounds.right > bounds.right) bounds.right = partData.bounds.right;
+            if (partData.bounds.bottom < bounds.bottom) bounds.bottom = partData.bounds.bottom;
+            if (partData.bounds.top > bounds.top) bounds.top = partData.bounds.top;
+          } else if (o.type === 'path') {
+            let nd = partData.rd = obj.getRotation(d, o, partData, now);
+            let s = nd === d ? sin : Math.sin(nd);
+            let c = nd === d ? cos : Math.cos(nd);
+            partData.c = c;
+            partData.s = s;
+            let tx = o.x || 0, ty = o.y || 0;
+            let nsize = size * obj.resolveOscillator(o.sizeOscillate, 1, now);
+            if (o.fixedSizeIncrease > 0 || o.fixedSizeIncrease < 0) nsize += o.fixedSizeIncrease * forceScale;
+            partData.nsize = nsize;
+            partData.rx = (entity2.rx || 0) + tx * size * gameScale;
+            partData.ry = (entity2.ry || 0) + ty * size * gameScale;
+            partData.rsize = size;
+            let b = partData.bounds || (partData.bounds = {});
+            b.left = b.right = b.bottom = b.top = false;
+            partData.entity2 = entity2;
+            partData.tx = tx; partData.ty = ty; partData.l2 = l;
+            partData.w2 = partData.rw; partData.h2 = partData.rh;
+            partData.fd = fd; partData.aspect = aspect;
+            updateJoints(false, o.joints, gameScale, c, s, nsize, b, entity2.rx, entity2.ry, tx, ty, l, partData.rw, partData.rh, fd, o.recoilData, aspect);
+            partData.left = b.left; partData.right = b.right; partData.bottom = b.bottom; partData.top = b.top;
+            if (b.left !== false) {
+              if (b.left < bounds.left) bounds.left = b.left;
+              if (b.right > bounds.right) bounds.right = b.right;
+              if (b.bottom < bounds.bottom) bounds.bottom = b.bottom;
+              if (b.top > bounds.top) bounds.top = b.top;
+            }
+          } else if (o.type === 'section') {
+            let m = entity2.radius * gameScale;
+            partData.rx = entity2.rx + m * (o.x * cos - o.y * sin);
+            partData.ry = entity2.ry + m * (o.y * cos + o.x * sin);
+            partData.radius = o.size * entity2.radius;
+            partData.rsize = partData.radius;
+            let r = o.rotationData, od = d;
+            if (r.relative === 'none') od = 0;
+            else if (r.relative === 'top') od = topd;
+            partData.rd = obj.getRotation(od, o, partData, now);
+            obj.updatePath(o, partData, parent, dt, sTicks, now, true, client, cameraX, cameraY, gameW, gameH, gameScale, iGameScale, updateJoints, addParticle, fd, wm, hm, topd, aspect, forceScale, visualInherit2);
+            let b = partData.bounds;
+            if (b) {
+              if (b.left < bounds.left) bounds.left = b.left;
+              if (b.right > bounds.right) bounds.right = b.right;
+              if (b.bottom < bounds.bottom) bounds.bottom = b.bottom;
+              if (b.top > bounds.top) bounds.top = b.top;
+            }
+          } else if (o.type === 'barrel') {
+            let m = entity2.radius * gameScale;
+            partData.rd = obj.getRotation(d, o, partData, now);
+            let bcos = Math.cos(partData.rd), bsin = Math.sin(partData.rd);
+            partData.rx = entity2.rx + m * (o.x * bcos - o.y * bsin);
+            partData.ry = entity2.ry + m * (o.y * bcos + o.x * bsin);
+            partData.radius = entity2.radius;
+            partData.rsize = partData.radius;
+            let bfd = 0;
+            if (partData.fireTime >= 0) {
+              if (partData.fireTime > 1) {
+                bfd = 2 - partData.fireTime;
+                partData.fireTime -= dt * 0.01;
+                if (partData.fireTime < 1) partData.fireTime = 1;
+              } else if (partData.fireTime > 0) {
+                bfd = partData.fireTime;
+                partData.fireTime -= dt * 0.005 / (o.data ? (o.data.reload || 1) : 1);
+                if (partData.fireTime < 0) partData.fireTime = 0;
+              } else {
+                partData.fireTime = 0;
+              }
+            }
+            obj.updatePath(o, partData, parent, dt, sTicks, now, true, client, cameraX, cameraY, gameW, gameH, gameScale, iGameScale, updateJoints, addParticle, bfd, partData.rw, partData.rh, topd, aspect, forceScale, visualInherit2);
+            let b = partData.bounds;
+            if (b) {
+              if (b.left < bounds.left) bounds.left = b.left;
+              if (b.right > bounds.right) bounds.right = b.right;
+              if (b.bottom < bounds.bottom) bounds.bottom = b.bottom;
+              if (b.top > bounds.top) bounds.top = b.top;
+            }
+          } else if (o.type === 'array-animated') {
+            let animD = (o.speed > 0 || o.speed < 0) ? (1 + (now * 0.001 * o.speed) % 1) % 1 : 0;
+            for (let k = 0; k < o.rmax; k++) {
+              let s = (k + animD) * o.imax;
+              o.render[k].size = o.animateSize ? resolveAnimation(o.animateSize, s) : 1;
+              o.render[k].alpha = o.animateAlpha ? resolveAnimation(o.animateAlpha, s) : 1;
+              o.render[k].darkness = o.animateDarkness ? resolveAnimation(o.animateDarkness, s) : 0;
+            }
+            partData.rx = entity2.rx;
+            partData.ry = entity2.ry;
+            partData.radius = entity2.radius * obj.resolveOscillator(o.sizeOscillate, 1, now);
+            partData.rsize = partData.radius;
+            partData.rd = obj.getRotation(d, o, partData, now);
+            obj.updatePath(o, partData, parent, dt, sTicks, now, true, client, cameraX, cameraY, gameW, gameH, gameScale, iGameScale, updateJoints, addParticle, fd, wm, hm, topd, aspect, forceScale, visualInherit2);
+            let b = partData.bounds;
+            if (b.left < bounds.left) bounds.left = b.left;
+            if (b.right > bounds.right) bounds.right = b.right;
+            if (b.bottom < bounds.bottom) bounds.bottom = b.bottom;
+            if (b.top > bounds.top) bounds.top = b.top;
+          } else if (o.type === 'transform') {
+            let m = entity2.radius * gameScale;
+            partData.rx = entity2.rx + m * (o.x * cos - o.y * sin);
+            partData.ry = entity2.ry + m * (o.y * cos + o.x * sin);
+            partData.radius = entity2.radius * o.size * obj.resolveOscillator(o.sizeOscillate, 1, now);
+            partData.rsize = partData.radius;
+            partData.rd = obj.getRotation(d, o, partData, now);
+            obj.updatePath(o, partData, parent, dt, sTicks, now, true, client, cameraX, cameraY, gameW, gameH, gameScale, iGameScale, updateJoints, addParticle, fd, wm, hm, topd, aspect, forceScale, visualInherit2);
+            let b = partData.bounds;
+            if (b.left < bounds.left) bounds.left = b.left;
+            if (b.right > bounds.right) bounds.right = b.right;
+            if (b.bottom < bounds.bottom) bounds.bottom = b.bottom;
+            if (b.top > bounds.top) bounds.top = b.top;
+          }
+
+          if (o.particles && addParticle) {
+            let p = o.particles;
+            let psize = entity2.radius * (o.size >= 0 ? o.size : 1) * p.rsize * obj.resolveOscillator(o.sizeOscillate, 1, now);
+            let amount = (sTicks > 6 ? 6 : sTicks) * p.amount;
+            let minSize = p.size >= 0 ? p.size : p.minSize;
+            let maxSize = p.size >= 0 ? p.size : p.maxSize;
+            let minSpeed = (p.speed >= 0 || p.speed <= 0) ? p.speed : p.minSpeed;
+            let maxSpeed = (p.speed >= 0 || p.speed <= 0) ? p.speed : p.maxSpeed;
+            let color = p.color >= 0 ? p.color : parent.color;
+
+            if (p.type === 'radial-out') {
+              let offset = p.offset > 0 ? p.offset : 0;
+              for (let k = 2 * Math.random(); k < amount; k++) {
+                let angle = Math.random() * obj.deg360;
+                let speed = psize * (minSpeed === maxSpeed ? minSpeed : (minSpeed + (maxSpeed - minSpeed) * Math.random())) + p.absoluteSpeed;
+                let particleSize = psize * (minSize === maxSize ? minSize : (minSize + (maxSize - minSize) * Math.random()));
+                let psin = Math.sin(angle), pcos = Math.cos(angle);
+                if (p.anchor) {
+                  addParticle(p.layer, offset * psin * psize, offset * pcos * psize, speed * psin, speed * pcos, particleSize, obj.deg360 * Math.random(), p.sides, color, p.time, p.alpha >= 0 ? p.alpha : 1, p.radiant === 'inherit' ? parent.radiant : p.radiant, 1, 1, entity);
+                } else {
+                  addParticle(p.layer, offset * psin * psize + (entity2.rx - gameW) * iGameScale + cameraX, offset * pcos * psize + (entity2.ry - gameH) * iGameScale + cameraY, speed * psin, speed * pcos, particleSize, obj.deg360 * Math.random(), p.sides, color, p.time, p.alpha >= 0 ? p.alpha : 1, p.radiant === 'inherit' ? parent.radiant : p.radiant, 1, 1);
+                }
+              }
+            } else if (p.type === 'radial-in') {
+              for (let k = 2 * Math.random(); k < amount; k++) {
+                let angle = Math.random() * obj.deg360;
+                let speed = psize * (minSpeed === maxSpeed ? minSpeed : (minSpeed + (maxSpeed - minSpeed) * Math.random())) + p.absoluteSpeed;
+                let distance = speed * p.time;
+                let particleSize = psize * (minSize === maxSize ? minSize : (minSize + (maxSize - minSize) * Math.random()));
+                let psin = Math.sin(angle), pcos = Math.cos(angle);
+                if (p.anchor) {
+                  addParticle(p.layer, -distance * psin, -distance * pcos, speed * psin, speed * pcos, particleSize, angle, p.sides, color, p.time, p.alpha >= 0 ? p.alpha : 1, p.radiant === 'inherit' ? parent.radiant : p.radiant, 1, 1, entity);
+                } else {
+                  addParticle(p.layer, -distance * psin + (entity2.rx - gameW) * iGameScale + cameraX, -distance * pcos + (entity2.ry - gameH) * iGameScale + cameraY, speed * psin, speed * pcos, particleSize, angle, p.sides, color, p.time, p.alpha >= 0 ? p.alpha : 1, p.radiant === 'inherit' ? parent.radiant : p.radiant, 1, 1);
+                }
+              }
+            }
+          }
+        }
+      };
+
+      return obj;
+    })({});
+
+    // =========================================================================
+    // Canvas & Exact Rendering Pipeline (No Health Bars / No HUD)
+    // =========================================================================
+    const canvas = document.getElementById('i5');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const canvas2 = document.createElement('canvas');
+    const ctx2 = canvas2.getContext('2d');
+    let activeCtx = ctx;
+
+    let quality = 1, iq = 1, cs = 1, ics = 1;
+    let cscale = 1, icscale = 1, gameScale = 1, iGameScale = 1;
+    let gameW = 0, gameH = 0, screenW = 0, screenH = 0, hw = 0, hh = 0;
+    let bLeft = 0, bRight = 0, bBottom = 0, bTop = 0;
+    let cameraX = 0, cameraY = 0, cameraS = 1, iCameraS = 1;
+    let now = performance.now(), lastDraw = now, dt = 16, sTicks = 1;
+    let radiantColor = 0, rainbowColor = 0, transColor = 0, christmasColor = 0;
+    let ta = 1, tb = 0, tc = 0, td = 1, te = 0, tf = 0;
+
+    function resize() {
+      let scaleX = 1920 / window.innerWidth;
+      let scaleY = 1080 / window.innerHeight;
+      cs = scaleX < scaleY ? scaleX * 1.23 : scaleY * 1.23;
+      ics = 1 / cs;
+
+      quality = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = canvas2.width = Math.ceil(window.innerWidth * quality);
+      canvas.height = canvas2.height = Math.ceil(window.innerHeight * quality);
+
+      hw = window.innerWidth * 0.5;
+      hh = window.innerHeight * 0.5;
+      gameW = Math.round(hw * quality);
+      gameH = Math.round(hh * quality);
+      screenW = canvas.width;
+      screenH = canvas.height;
+      cscale = ics * quality;
+      iq = 1 / quality;
+      icscale = cs * iq;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const r = c => (c & 16711680) >> 16;
+    const g = c => (c & 65280) >> 8;
+    const b = c => c & 255;
+
+    function toRgb(color, a) {
+      if (a < 0) a = 0;
+      return `rgba(${r(color)}, ${g(color)}, ${b(color)}, ${a >= 0 ? a : 1})`;
+    }
+
+    function darken(color, amount) {
+      if (!(amount >= 0 || amount <= 0)) amount = 40;
+      return constants.toInt(r(color) - amount, g(color) - amount, b(color) - amount);
+    }
+
+    function averageColors(a, c, t) {
+      let u = 1 - t;
+      return constants.toInt(u * r(a) + t * r(c), u * g(a) + t * g(c), u * b(a) + t * b(c));
+    }
+
+    function hueF(n, h) {
+      let k = (n + h / constants.deg30) % constants.deg360;
+      let a = k - constants.deg90, c = constants.deg270 - k;
+      a = a < c ? a : c;
+      a = 1 - (a > 1 ? 1 : (a < -1 ? -1 : a));
+      return 127.5 * a;
+    }
+
+    function hue(h) {
+      return constants.toInt(hueF(0, h), hueF(constants.deg240, h), hueF(constants.deg120, h));
+    }
+
+    function radiantTint(color, amount) {
+      if (amount === -100) return color;
+      if (amount > 0) return averageColors(color, radiantColor, amount / (amount + 1));
+      if (amount < 0) {
+        if (amount >= -25) {
+          if (amount >= -16) return averageColors(color, transColor, amount / (amount - 1));
+          return averageColors(color, christmasColor, 0.5);
+        }
+        return averageColors(color, rainbowColor, (25 + amount) / (24 + amount));
+      }
+      return color;
+    }
+
+    function setFillStroke(color, a, d, bAlpha) {
+      activeCtx.fillStyle = toRgb(color, a);
+      activeCtx.strokeStyle = toRgb(darken(color, d), bAlpha >= 0 ? bAlpha : a);
+    }
+
+    function random(n) {
+      let rv = 2 * Math.random() - 1;
+      let k = n * (1.4 + rv * (0.5 + 0.5 * rv * rv));
+      if (k <= 0) return 0;
+      let w = ~~k;
+      if (Math.random() < k % 1) w++;
+      return w;
+    }
+
+    function drawPathRaw(partData, path, x, y) {
+      for (let i = 0, l = path.length; i < l; i++) {
+        let j = path[i];
+        let rx = x + j.rx, ry = y + j.ry;
+        switch (j.type) {
+          case 'moveTo':
+            activeCtx.moveTo(rx, ry);
+            break;
+          case 'lineTo':
+            activeCtx.lineTo(rx, ry);
+            break;
+          case 'ellipse':
+            if (j.rw > 0 && j.rh > 0) {
+              activeCtx.moveTo(rx + j.rw, ry);
+              activeCtx.arc(rx, ry, j.rw, 0, constants.deg360, j.reverse);
+            }
+            break;
+        }
+      }
+    }
+
+    function drawPath(path, x, y, sx, sy, cos, sin, forceHalfStepX, forceHalfStepY) {
+      for (let i = 0, l = path.length; i < l; i++) {
+        let j = path[i];
+        let rsx = sx, rsy = sy;
+        if (i & 1) {
+          if (forceHalfStepX >= 0) rsx = forceHalfStepX;
+          if (forceHalfStepY >= 0) rsy = forceHalfStepY;
+        }
+        let rx = j.x * rsx, ry = j.y * rsy;
+        if (sin || cos) {
+          let tx = rx;
+          rx = rx * cos - ry * sin;
+          ry = ry * cos + tx * sin;
+        }
+        rx += x;
+        ry += y;
+        if (j.type === 'moveTo') activeCtx.moveTo(rx, ry);
+        else if (j.type === 'lineTo') activeCtx.lineTo(rx, ry);
+        else if (j.type === 'ellipse') {
+          let rw = j.width * rsx;
+          activeCtx.moveTo(rx + rw, ry);
+          activeCtx.arc(rx, ry, rw, 0, constants.deg360, j.reverse);
+        }
+      }
+    }
+
+    function updateJoints(mode, joints, gameScale, cos, sin, size, bounds, x, y, tx, ty, lineWidth, w, h, fd, recoilData, aspect) {
+      let m = size * gameScale, left, right, bottom, top;
+      if (fd > 0) {
+        if (recoilData) {
+          let rd = recoilData, rx = 0, ry = 0;
+          if (rd.x > 0 || rd.x < 0) rx = rd.x * fd * h;
+          if (rd.y > 0 || rd.y < 0) ry = rd.y * fd * w;
+          if (rd.w > 1 || rd.w < 1) w *= 1 + (rd.w - 1) * fd;
+          if (rd.h > 1 || rd.h < 1) h *= 1 + (rd.h - 1) * fd;
+          tx = tx * w + rx;
+          ty = ty * h + ry;
+        } else {
+          tx += fd * -0.2;
+          tx *= w;
+          ty *= h;
+        }
+      }
+      for (let i = 0, l = joints.length; i < l; i++) {
+        let p = joints[i];
+        if (p.type === 'moveTo' || p.type === 'lineTo') {
+          let nx = p.x * h + tx;
+          let ny = (p.y * (aspect ? (1 + p.x * aspect) : 1)) * w + ty;
+          p.rx = x + m * (nx * cos - ny * sin);
+          p.ry = y + m * (ny * cos + nx * sin);
+          if (!mode) {
+            left = p.rx - lineWidth; right = p.rx + lineWidth;
+            bottom = p.ry - lineWidth; top = p.ry + lineWidth;
+          }
+        } else if (p.type === 'ellipse') {
+          let am = aspect ? (1 + (p.x || 0) * aspect) : 1;
+          let nx = p.x * h + tx;
+          let ny = (p.y * am) * w + ty;
+          p.rx = x + m * (nx * cos - ny * sin);
+          p.ry = y + m * (ny * cos + nx * sin);
+          p.rw = p.width * w * m;
+          p.rh = p.height * h * m * am;
+          if (!mode) {
+            left = p.rx - p.rw - lineWidth; right = p.rx + p.rw + lineWidth;
+            bottom = p.ry - p.rh - lineWidth; top = p.ry + p.rh + lineWidth;
+          }
+        }
+        if (mode) {
+          left = mode.left; right = mode.right; bottom = mode.bottom; top = mode.top;
+        }
+        if (left < bounds.left || bounds.left === false) bounds.left = left;
+        if (right > bounds.right || bounds.right === false) bounds.right = right;
+        if (bottom < bounds.bottom || bounds.bottom === false) bounds.bottom = bottom;
+        if (top > bounds.top || bounds.top === false) bounds.top = top;
+      }
+    }
+
+    const backgrounds = {
+      grid: function (sw, sh, dist, lw, stroke, camX, camY) {
+        activeCtx.strokeStyle = toRgb(stroke);
+        let maxLine = 4 * iCameraS;
+        let lineWidth = lw > maxLine ? maxLine : lw;
+        activeCtx.lineWidth = lineWidth * gameScale;
+        activeCtx.beginPath();
+        let shy = sh * gameScale + gameH;
+        for (let i = -sw - (dist + (camX - sw) % dist) % dist; i <= sw; i += dist) {
+          let j = i * gameScale + gameW;
+          activeCtx.moveTo(j, -shy);
+          activeCtx.lineTo(j, shy);
+        }
+        let swx = sw * gameScale + gameW;
+        for (let i = -sh - (dist + (camY - sh) % dist) % dist; i <= sh; i += dist) {
+          let j = i * gameScale + gameH;
+          activeCtx.moveTo(-swx, j);
+          activeCtx.lineTo(swx, j);
+        }
+        activeCtx.stroke();
+        activeCtx.closePath();
+      }
+    };
+
+    const gameParticlesUnder = [];
+    const gameParticlesOver = [];
+
+    function addParticle(type, x, y, xv, yv, size, d, sides, color, time, alpha, radiant, friction, endSize, anchor) {
+      if (anchor) {
+        let acos = Math.cos(anchor.d), asin = Math.sin(anchor.d);
+        let xv1 = xv, yv1 = yv;
+        xv = xv1 * acos + yv1 * asin;
+        yv = yv1 * acos - xv1 * asin;
+        let x1 = x, y1 = y;
+        x = x1 * acos + y1 * asin;
+        y = y1 * acos - x1 * asin;
+      }
+      const o = {
+        x, y, xv, yv, d,
+        sides: sides || 0,
+        color,
+        time: 1,
+        timeSpeed: 1 / time,
+        alpha: alpha >= 0 ? alpha : 1,
+        radiant,
+        friction: friction || 1,
+        size,
+        darkness: 0,
+        fixedLineWidth: 4,
+        stroke: 30
+      };
+      if (endSize >= 0) {
+        o.startSize = size;
+        o.endSize = endSize * size;
+      }
+      if (anchor) o.anchor = anchor;
+      if (type === 'under') gameParticlesUnder.push(o);
+      else if (type === 'over') gameParticlesOver.push(o);
+    }
+
+    function drawParticle(particle) {
+      let rx, ry;
+      if (particle.anchor) {
+        let acos = Math.cos(particle.anchor.d), asin = Math.sin(particle.anchor.d);
+        let x1 = particle.x * gameScale, y1 = particle.y * gameScale;
+        rx = particle.anchor.rx + x1 * acos - y1 * asin;
+        ry = particle.anchor.ry + y1 * acos + x1 * asin;
+      } else {
+        rx = (particle.x - cameraX) * gameScale + gameW;
+        ry = (particle.y - cameraY) * gameScale + gameH;
+      }
+      let rsize = particle.size * gameScale;
+      let lw = particle.fixedLineWidth * gameScale;
+      let rw = rsize + lw * 0.5;
+      if (rx + rw < bLeft || ry + rw < bBottom || rx - rw > bRight || ry - rw > bTop) {
+        return true;
+      }
+      let sides = Math.max(-20, Math.min(20, particle.sides));
+      let j = constants.particles[sides];
+      if (!j) return;
+
+      let alpha = 1, length = particle.timeSpeed * 20;
+      if (particle.time < 0.5) {
+        if (particle.time < length) alpha = particle.time / length;
+      } else if (1 - particle.time < length) {
+        alpha = (1 - particle.time) / length;
+      }
+      alpha *= particle.alpha;
+      if (alpha <= 0) return;
+
+      let cs = radiantTint(particle.color, particle.radiant);
+      activeCtx.lineWidth = lw;
+      setFillStroke(cs, alpha, particle.stroke, alpha);
+
+      let cos = 0, sin = 1;
+      if (particle.d < 0 || particle.d > 0) {
+        cos = Math.cos(particle.d);
+        sin = Math.sin(particle.d);
+      }
+      activeCtx.beginPath();
+      drawPath(j.joints, rx, ry, rsize, rsize, cos, sin);
+      activeCtx.fill();
+      activeCtx.stroke();
+      activeCtx.closePath();
+      particle.noremove = true;
+    }
+
+    function updateParticle(particle, array, index) {
+      if (particle.noremove === false) {
+        array.splice(index, 1);
+        return;
+      }
+      particle.noremove = false;
+      particle.time -= sTicks * particle.timeSpeed;
+      if (particle.time < 0) {
+        array.splice(index, 1);
+        return;
+      }
+      particle.x += particle.xv * sTicks;
+      particle.y += particle.yv * sTicks;
+      if (particle.startSize >= 0 && particle.endSize >= 0) {
+        particle.size = particle.startSize * (1 - particle.time) + particle.endSize * particle.time;
+      }
+      if (particle.friction < 1 || particle.friction > 1) {
+        let f = Math.pow(particle.friction, sTicks);
+        particle.xv *= f;
+        particle.yv *= f;
+      }
+    }
+
+    function drawRadiantAuraRaw(alpha, x, y, d, radiant, renderColor, csize, radiantBase) {
+      if (radiant <= 1 || alpha <= 0 || !radiantBase) return;
+      let size = csize * gameScale;
+      let radiantColorMix = averageColors(renderColor, 16777215, 0.5);
+      setFillStroke(radiantColorMix, alpha * (1 - 2.1 / (2 + radiant)), 30);
+      activeCtx.lineWidth = 3.5 * gameScale;
+      activeCtx.lineCap = activeCtx.lineJoin = 'round';
+      activeCtx.beginPath();
+      let gleamingSize = size * (1.2 + 0.1 * radiant * (1 + Math.sin(now * 0.0003125 * (2 + radiant))));
+      if (radiantBase.type === 'path') {
+        let rd = d + (radiantBase.d || 0);
+        drawPath(radiantBase.joints, x, y, gleamingSize, gleamingSize, Math.cos(rd), Math.sin(rd));
+      }
+      activeCtx.fill();
+      activeCtx.stroke();
+      activeCtx.closePath();
+
+      if (radiant > 2) {
+        setFillStroke(radiantColorMix, alpha, 30);
+        if (radiant > 3) {
+          let angle = (10 * Math.cos(now * 0.00004) * (1 + radiant)) % constants.deg360;
+          let size3 = size * (1.5 + radiant * 0.2 + 0.06 * (1 + Math.sin(now * 0.000125 * (1 + radiant))) * radiant) * radiantBase.polygonData.size;
+          activeCtx.beginPath();
+          drawPath(constants.radiantStars[1].joints, x, y, size3, size3, Math.cos(angle), Math.sin(angle), size, size);
+          activeCtx.fill();
+          activeCtx.stroke();
+          activeCtx.closePath();
+        }
+        let spikeSize = (radiant + 2) * 0.1;
+        let spikeCos = Math.cos(now * 0.002);
+        let size1 = size * (spikeSize * spikeCos + 1);
+        let size2 = size * (1 - spikeSize * spikeCos);
+        let rotate = ((now * 0.00025) * (1 + radiant)) % constants.deg360;
+        let sin = Math.sin(rotate), cos = Math.cos(rotate);
+        let star = 1, sides = radiantBase.polygonData.sides;
+        if (sides >= 3 && sides < 6) star = 1 / (4 - sides * 0.5);
+        let joints = constants.radiantStars[0].joints;
+
+        activeCtx.beginPath();
+        drawPath(joints, x, y, size1, size1, cos, sin, size1 * star, size1 * star);
+        activeCtx.fill();
+        activeCtx.stroke();
+        activeCtx.closePath();
+
+        activeCtx.beginPath();
+        drawPath(joints, x, y, size2, size2, cos, -sin, size2 * star, size2 * star);
+        activeCtx.fill();
+        activeCtx.stroke();
+        activeCtx.closePath();
+      }
+    }
+
+    function drawObject(object, partDataO, gameScale, x, y, size, data, radiant, dc, darknessM, alphaM, renderLayer, rl2, passiveFade2, visualInherit) {
+      if (!object) return;
+      if (!(passiveFade2 >= 0)) passiveFade2 = 0;
+
+      for (let i = 0, l = object.length; i < l; i++) {
+        let o = object[i], skip = false, rl = rl2, passiveFade = passiveFade2;
+        let ww = partDataO[o.source];
+        if (!ww) continue;
+        let partData = ww[o[constants.uid]];
+        if (o.skipRender || !partData) continue;
+
+        if (o.renderLayer >= 0 || o.renderLayer <= 0) rl = o.renderLayer;
+        if (renderLayer > 0) { if (!(rl > 0)) skip = true; }
+        else if (renderLayer < 0) { if (!(rl < 0)) skip = true; }
+        else if (renderLayer === 0 && (rl < 0 || rl > 0)) skip = true;
+
+        if ((!o.render || !o.render[0]) && (!o[constants.render2] || o[constants.render2][0]) && skip) continue;
+
+        let defaultColor = dc, r = radiant;
+        let co = o.parentVisualInherit ? visualInherit : null;
+        let visualInherit2 = o.parentVisualInherit ? visualInherit : o;
+
+        if (o.inheritColor) {
+          let c = o.inheritColor;
+          defaultColor = c.overrideColor >= 0 ? c.overrideColor : c.color;
+        }
+        if (co && (co.overrideRadiant >= 0 || co.overrideRadiant <= 0)) r = co.overrideRadiant;
+        else if (o.overrideRadiant >= 0 || o.overrideRadiant <= 0) r = o.overrideRadiant;
+
+        if (partData.passive < 1) passiveFade = partData.passive > 0 ? partData.passive : 0;
+        else if (partData.passive >= 1) passiveFade = 1;
+
+        let oa = o.alpha >= 0 ? o.alpha : 1;
+        if (o.passiveAlpha >= 0 && passiveFade > 0) {
+          oa = oa * (1 - passiveFade) + o.passiveAlpha * passiveFade;
+        }
+        let alpha = oa * (alphaM >= 0 ? alphaM : 1);
+        let oAlpha = alpha;
+        let darkness = 1 - (o.darkness >= 0 ? 1 - o.darkness : 1) * (darknessM >= 0 ? 1 - darknessM : 1);
+
+        if (o.type === 'array-animated' || o.type === 'barrel' || o.type === 'section') {
+          drawObject(o.render || o[constants.render2], partDataO, gameScale, x, y, size, data, r, defaultColor, undefined, undefined, renderLayer, rl, passiveFade, visualInherit2);
+          continue;
+        } else if (o.type === 'transform') {
+          drawObject(o.render || o[constants.render2], partDataO, gameScale, x, y, size, data, r, defaultColor, darkness, oAlpha, renderLayer, rl, passiveFade, visualInherit2);
+          continue;
+        }
+        if (skip || !(alpha > 0)) continue;
+
+        let cs = co && (co.color || co.color >= 0) ? co.color : o.color;
+        if ((cs === 'inherit' || cs === 'inherit-top') && defaultColor >= 0) cs = defaultColor;
+        if ((o.passiveColor || o.passiveColor >= 0) && passiveFade > 0) {
+          let cs2 = o.passiveColor;
+          if (cs2 === 'inherit' || cs2 === 'inherit-top') cs2 = defaultColor;
+          if (cs2 >= 0) cs = averageColors(cs, cs2, passiveFade);
+        }
+
+        cs = radiantTint(cs, r);
+        if (darkness > 0) cs = averageColors(cs, 65793, darkness);
+
+        if (cs >= 0) {
+          let ao = o;
+          if (o.parentVisualInherit && (co.strokePercent >= 0 || co.stroke >= 0 || co.stroke <= 0)) ao = co;
+          let sa = co && co.strokeAlpha >= 0 ? co.strokeAlpha : ao.strokeAlpha;
+          if (ao.strokePercent >= 0) {
+            activeCtx.fillStyle = toRgb(cs, alpha);
+            activeCtx.strokeStyle = toRgb(averageColors(cs, ao.strokeColor, ao.strokePercent), alpha * (sa >= 0 ? sa : 1));
+          } else {
+            setFillStroke(cs, alpha, ao.stroke, alpha * (sa >= 0 ? sa : 1));
+          }
+        } else {
+          activeCtx.fillStyle = toRgb(cs = 0, alpha);
+        }
+
+        let stroke = false, fill = !o.noFill;
+        if (partData.rlw > 0) {
+          activeCtx.lineWidth = partData.rlw;
+          stroke = true;
+        }
+
+        if (o.type === 'rift') {
+          activeCtx.lineWidth = 3.5 * gameScale;
+          activeCtx.lineCap = activeCtx.lineJoin = 'round';
+          let rx = partData.rx, ry = partData.ry, rsize = partData.gradius;
+          let rlCount = Math.round(Math.max(10, Math.min(20, partData.radius * 0.16)));
+          let P6 = now * 0.002;
+          let size3 = rsize / rlCount * 4, s = size3 * 0.85;
+          let angle3 = Math.sin(P6 * 0.2) * 5;
+          let angle2 = Math.sin(P6 * 0.5) * 0.2;
+          let angle = Math.sin(P6 * 0.1) * 10;
+          let rs = rsize * 0.05, ra = P6 * 3 - angle;
+          let rx2 = rx + rs * Math.cos(ra), ry2 = ry + rs * Math.sin(ra);
+          let t = P6 % 1;
+          let rcs = radiantTint(cs, 10);
+          let sin3 = Math.sin(angle3), cos3 = Math.cos(angle3);
+
+          setFillStroke(rcs, alpha * 0.2 * (t < 0.5 ? 2 * t : 1));
+          let rsize2 = rsize * (10 - 9 * t), rsize3 = rsize2 * 0.9;
+          activeCtx.beginPath();
+          drawPath(constants.particles[20].joints, rx, ry, rsize2, rsize2, cos3, sin3, rsize3, rsize3);
+          activeCtx.fill(); activeCtx.stroke(); activeCtx.closePath();
+
+          t = (t + 0.5) % 1;
+          setFillStroke(rcs, alpha * 0.2 * (t < 0.5 ? 2 * t : 1));
+          rsize2 = rsize * (10 - 9 * t); rsize3 = rsize2 * 0.9;
+          activeCtx.beginPath();
+          drawPath(constants.particles[16].joints, rx, ry, rsize2, rsize2, cos3, sin3, rsize3, rsize3);
+          activeCtx.fill(); activeCtx.stroke(); activeCtx.closePath();
+
+          setFillStroke(cs, alpha);
+          activeCtx.beginPath();
+          activeCtx.ellipse(rx2, ry2, rsize, rsize, 0, 0, constants.deg360);
+          activeCtx.fill(); activeCtx.stroke(); activeCtx.closePath();
+
+          setFillStroke(rcs, alpha);
+          for (let k = 0; k < rlCount; k++) {
+            let d = k / rlCount * constants.deg360 + angle;
+            let d2 = angle2 - d, s2 = size3 * (1 + Math.sin(d - angle + P6 * 0.5) * 0.05);
+            let rr2 = rsize * (1 + Math.sin(d + ra) * 0.05);
+            activeCtx.beginPath();
+            drawPath(constants.particles[4].joints, rx + Math.sin(d) * rr2, ry + Math.cos(d) * rr2, s2, s2, Math.sin(d2), -Math.cos(d2), s, s);
+            activeCtx.fill(); activeCtx.stroke(); activeCtx.closePath();
+          }
+
+          let np = partData.radius * 0.044444444, m = Math.min(6, sTicks), p = Math.min(1, np);
+          let l2 = Math.min(100, p * m * 0.5);
+          for (let k = random(l2); k > 0; k--) {
+            if (Math.random() < 0.1) {
+              let SU = Math.random() * constants.deg360;
+              let SP = 1 + Math.random();
+              let SR = 45 + 45 * Math.random();
+              addParticle('over', partData.gx, partData.gy, SP * Math.sin(SU), SP * Math.cos(SU), 4 + 4 * Math.random(), Math.random() * constants.deg360, 0, 0, SR, 1, 10);
+            } else {
+              let SQ = Math.random() * constants.deg360;
+              let SB = (3 + 2 * Math.random()) * (np < 1 ? 1 : np) * 0.5625;
+              let SG = 22.5 + 45 * Math.random();
+              let ST = SB * SG;
+              let psin = Math.sin(SQ), pcos = Math.cos(SQ);
+              addParticle('over', -psin * ST, -pcos * ST, SB * psin, SB * pcos, 4 + Math.random() * (np < 0.5 ? 4 : 16 * np - 4) * 0.75, Math.random() * constants.deg360, 0, 0, SG, 1, 10, 1, 1, partData.anchor);
+            }
+          }
+        } else if (o.type === 'path') {
+          activeCtx.beginPath();
+          activeCtx.lineJoin = activeCtx.lineCap = 'round';
+          let entity2 = partData.entity2;
+          updateJoints(partData, o.joints, gameScale, partData.c, partData.s, partData.nsize, partData.bounds, entity2.rx, entity2.ry, partData.tx, partData.ty, partData.l2, partData.w2, partData.h2, partData.fd, o.recoilData, partData.aspect);
+          drawPathRaw(partData, o.joints, x, y);
+
+          // Neon -100 polygonal grid effect
+          if (r === -100 && o.polygonData) {
+            let baseCs = co && (co.color || co.color >= 0) ? co.color : o.color;
+            if ((baseCs === 'inherit' || baseCs === 'inherit-top') && defaultColor >= 0) baseCs = defaultColor;
+            let pulse = (Math.sin(now / 200) + 1) / 2;
+            activeCtx.save();
+            activeCtx.shadowBlur = (15 + pulse * 10) * gameScale;
+            activeCtx.shadowColor = toRgb(baseCs, alpha);
+            activeCtx.lineWidth = (4 + pulse * 2) * gameScale;
+            activeCtx.strokeStyle = toRgb(baseCs, alpha);
+            activeCtx.stroke();
+            activeCtx.clip();
+
+            activeCtx.shadowBlur = 0;
+            activeCtx.lineWidth = 4 * gameScale;
+            activeCtx.globalAlpha = 0.6 * alpha;
+            activeCtx.strokeStyle = toRgb(baseCs, alpha);
+
+            let sz = (partData.rsize || size || 100) * 1.5;
+            let step = 8 * gameScale;
+            let cx = partData.rx + x, cy = partData.ry + y;
+            activeCtx.translate(cx, cy);
+            if (partData.rd) activeCtx.rotate(partData.rd);
+            activeCtx.beginPath();
+            for (let gIdx = -sz; gIdx <= sz; gIdx += step) {
+              activeCtx.moveTo(gIdx, -sz); activeCtx.lineTo(gIdx, sz);
+              activeCtx.moveTo(-sz, gIdx); activeCtx.lineTo(sz, gIdx);
+            }
+            activeCtx.stroke();
+            activeCtx.restore();
+            activeCtx.closePath();
+            continue;
+          }
+
+          if (o.reverseOrder) {
+            activeCtx.stroke();
+            if (fill) activeCtx.fill('nonzero');
+          } else {
+            if (fill) activeCtx.fill();
+            if (stroke) activeCtx.stroke();
+          }
+          activeCtx.closePath();
+        }
+      }
+    }
+
+    // =========================================================================
+    // Ingame Demo Arena Entities & Simulation
+    // =========================================================================
+    let nextEntityId = 1;
+    let nextCustomBulletId = 10000;
+    const customBulletIds = new WeakMap();
+    const entities = [];
+
+    function spawnEntity(subtypeKey, opts = {}) {
+      let subtype = typeof subtypeKey === 'number' ? subtypeKey : constants.reverseMap[subtypeKey];
+      const e = {
+        id: nextEntityId++,
+        subtype,
+        x: opts.x || 0,
+        y: opts.y || 0,
+        vx: opts.vx || 0,
+        vy: opts.vy || 0,
+        d: opts.d || 0,
+        rotSpeed: opts.rotSpeed || 0,
+        radius: opts.radius || 25,
+        color: opts.color ?? 45281,
+        radiant: opts.radiant || 0,
+        alpha: opts.alpha ?? 1,
+        sizeM: 1,
+        damageFlash: 0,
+        partData: {},
+        radiantBase: false,
+        ref: null,
+        data: {},
+        ai: opts.ai || null,
+        life: opts.life ?? Infinity,
+        maxLife: opts.life ?? Infinity,
+        fadeOut: opts.fadeOut || false,
+        barrelTimers: new Map(),
+        children: []
+      };
+      constants.updateData(e, opts.customDef);
+      if (!e.ref) return null;
+      e.renderRadius = e.radius * (e.data.renderSize >= 0 ? e.data.renderSize : 1);
+      e.rRadius = e.renderRadius;
+      e.rsize = e.radius;
+      e.rAlpha = e.alpha;
+      entities.push(e);
+      return e;
+    }
+
+    // Build rich scenexe ingame world
+    spawnEntity('scenexeAstral', {
+      x: -220, y: -120, radius: 95, color: 15824861, radiant: 1,
+      ai: { type: 'orbit', cx: -210, cy: -110, rx: 110, ry: 70, speed: 0.14, phase: 0.4, attack: true, targetX: 180, targetY: 95 }
+    });
+
+    const sanc = spawnEntity('scenexeSanc', {
+      x: 180, y: 95, radius: 64, color: 45281, radiant: 0,
+      ai: { type: 'anchor', cx: 180, cy: 95, attack: true }
+    });
+
+    spawnEntity('scenexeDeltaGunner', {
+      x: 620, y: -230, radius: 60, color: 15824861,
+      ai: { type: 'orbit', cx: 610, cy: -220, rx: 90, ry: 75, speed: -0.16, phase: 1.2, attack: true, targetX: 180, targetY: 95 }
+    });
+
+    spawnEntity('scenexeSummoner', {
+      x: -600, y: 240, radius: 56, color: 15714123,
+      ai: { type: 'orbit', cx: -590, cy: 230, rx: 85, ry: 60, speed: 0.12, phase: 2.1, attack: true, targetX: -220, targetY: -120 }
+    });
+
+    spawnEntity('scenexeSkimmer', {
+      x: -640, y: -280, radius: 58, color: 15108461,
+      ai: { type: 'orbit', cx: -630, cy: -270, rx: 95, ry: 65, speed: 0.15, phase: 0.7, attack: true, targetX: -220, targetY: -120 }
+    });
+
+    spawnEntity('scenexeDefender', {
+      x: 590, y: 270, radius: 56, color: 45281,
+      ai: { type: 'anchor', cx: 590, cy: 270, attack: true }
+    });
+
+    spawnEntity('scenexeMono', {
+      x: -110, y: 250, radius: 26, color: 45281,
+      ai: { type: 'orbit', cx: 40, cy: 190, rx: 160, ry: 90, speed: 0.24, phase: 0.2, attack: true, targetX: -220, targetY: -120 }
+    });
+
+    spawnEntity('scenexeTrapper', {
+      x: 370, y: -80, radius: 26, color: 715382,
+      ai: { type: 'orbit', cx: 340, cy: -40, rx: 120, ry: 85, speed: -0.22, phase: 1.7, attack: true, targetX: -220, targetY: -120 }
+    });
+
+    spawnEntity('scenexeCommander', {
+      x: -380, y: 120, radius: 26, color: 12484597,
+      ai: { type: 'orbit', cx: -380, cy: 90, rx: 130, ry: 110, speed: 0.2, phase: 2.9, attack: true, targetX: 180, targetY: 95 }
+    });
+
+    spawnEntity('scenexeRocketSmasher', {
+      x: 110, y: -310, radius: 28, color: 15748948,
+      ai: { type: 'orbit', cx: 120, cy: -280, rx: 190, ry: 75, speed: 0.26, phase: 0.9, attack: true, targetX: -220, targetY: -120 }
+    });
+
+    spawnEntity('scenexeGunnerCrasher', {
+      x: -440, y: -150, radius: 22, color: 14915526,
+      ai: { type: 'orbit', cx: -410, cy: -140, rx: 80, ry: 60, speed: 0.3, phase: 0.5, attack: true, targetX: -220, targetY: -120 }
+    });
+
+    spawnEntity('trapSentry', {
+      x: 420, y: 180, radius: 22, color: 14915526,
+      ai: { type: 'orbit', cx: 430, cy: 170, rx: 75, ry: 65, speed: -0.28, phase: 2.3, attack: true, targetX: 180, targetY: 95 }
+    });
+
+    spawnEntity('scenexeWormholeE', { x: -790, y: -40, radius: 13, color: 16777215, radiant: 0, ai: { type: 'drift', cx: -790, cy: -40, amp: 14, speed: 0.2 } });
+    spawnEntity('scenexeWormholeA', { x: 810, y: 20, radius: 42, color: 45281, radiant: 1, ai: { type: 'drift', cx: 810, cy: 20, amp: 16, speed: 0.18 } });
+    spawnEntity('scenexeWormholeB', { x: -740, y: -410, radius: 36, color: 12484597, radiant: 1, ai: { type: 'drift', cx: -740, cy: -410, amp: 12, speed: 0.22 } });
+    spawnEntity('scenexeWormholeD', { x: 760, y: 400, radius: 38, color: 15748948, radiant: 1, ai: { type: 'drift', cx: 760, cy: 400, amp: 15, speed: 0.19 } });
+
+    const polySpawns = [
+      ['scenexeTriangle', -520, -40, 18, 16770155, 0],
+      ['scenexeTriangle', 340, -290, 18, 16770155, 0],
+      ['scenexeTriangle', -120, 390, 19, 16770155, 1],
+      ['scenexeSquare', 460, -390, 24, 16545398, 0],
+      ['scenexeSquare', -310, -340, 24, 16545398, 0],
+      ['scenexeSquare', 270, 370, 25, 16545398, 1],
+      ['scenexePentagon', -450, 370, 34, 7769340, 0],
+      ['scenexePentagon', 740, -380, 35, 7769340, 2],
+      ['scenexeHexagon', -820, 280, 44, 16557636, 0],
+      ['scenexeHexagon', 60, -430, 40, 16557636, -100],
+      ['scenexeHeptagon', 830, -160, 48, 3716964, 1],
+      ['scenexeOctagon', -840, -230, 52, 4875965, 3],
+      ['scenexeHollowPentagon', 460, 410, 38, 7769340, 1],
+      ['scenexeHollowHexagon', -240, -430, 44, 16557636, 0],
+      ['scenexeNonagon', -860, 430, 56, 6104925, 2],
+    ];
+
+    polySpawns.forEach(([type, x, y, radius, color, radiant], i) => {
+      spawnEntity(type, {
+        x, y, radius, color, radiant,
+        d: i * 0.8,
+        rotSpeed: (i % 2 === 0 ? 1 : -1) * (0.12 + (i % 4) * 0.04),
+        ai: { type: 'drift', cx: x, cy: y, amp: 22, speed: 0.14 + (i % 5) * 0.03, phase: i * 1.3 }
+      });
+    });
+
+    function fireBarrel(parent, barrel, pd, angle, worldX, worldY, scale) {
+      let bdata = barrel.data || {};
+      if (bdata.visualOnly) return;
+
+      let btype = barrel.btype;
+      let maxDrones = bdata.maxDrones || 0;
+      if (maxDrones > 0) {
+        let activeChildren = (parent.children || []).filter(c => !c.dead && c.sourceBarrel === barrel);
+        if (activeChildren.length >= maxDrones) return;
+      }
+
+      pd.fireTime = 2;
+
+      let speed = (bdata.bulletSpeed || 4) * 0.65;
+      let bulletSize = (bdata.bulletSize || 1) * (barrel.w || 0.5) * 0.5 * parent.radius * scale;
+      if (bulletSize < 4) bulletSize = 4;
+
+      let bColor = bdata.bulletColor;
+      if (!bColor || bColor === 'inherit' || bColor === 'inherit-top') bColor = parent.color;
+
+      let subtype = 'scenexeBullet';
+      if (btype === 4 || btype === 7) subtype = 'scenexeTrap';
+      else if (btype === 5 || btype === 8 || btype === 15) subtype = 'scenexeDrone';
+      else if (btype === 10) subtype = 'scenexeMono';
+
+      let customDef = null;
+      let customSubtype = null;
+      if (bdata.bulletCode) {
+        if (!customBulletIds.has(bdata.bulletCode)) {
+          let cid = nextCustomBulletId++;
+          customBulletIds.set(bdata.bulletCode, cid);
+          constants.entityData[cid] = bdata.bulletCode;
+        }
+        customSubtype = customBulletIds.get(bdata.bulletCode);
+        customDef = bdata.bulletCode;
+      }
+
+      let tipDist = (barrel.h || 1) * 1.9 * parent.radius * scale;
+      let sx = worldX + Math.cos(angle) * tipDist;
+      let sy = worldY + Math.sin(angle) * tipDist;
+
+      let isTrap = (btype === 4 || btype === 7);
+      let isDrone = (btype === 5 || btype === 8 || btype === 15);
+      let isSancHealer = (parent === sanc && btype === 6);
+      let life = (bdata.bulletTime || (isTrap ? 7 : isDrone ? 10 : 2.8)) * 0.85;
+      if (isSancHealer) life = 6;
+
+      let childAI = null;
+      if (isDrone || isSancHealer) {
+        childAI = {
+          type: 'drone',
+          parent,
+          orbitDist: parent.radius * 1.85 + 35 + Math.random() * 55,
+          phase: Math.random() * Math.PI * 2
+        };
+      } else if (isTrap) {
+        childAI = { type: 'trap' };
+      }
+
+      const proj = spawnEntity(customSubtype ?? subtype, {
+        x: sx,
+        y: sy,
+        vx: Math.cos(angle) * speed * (isTrap ? 1.15 : 1),
+        vy: Math.sin(angle) * speed * (isTrap ? 1.15 : 1),
+        d: angle,
+        rotSpeed: isTrap ? (Math.random() - 0.5) * 0.8 : 0,
+        radius: Math.min(bulletSize, 26),
+        color: bColor,
+        radiant: parent.radiant > 0 ? Math.min(parent.radiant, 1) : 0,
+        life,
+        fadeOut: true,
+        customDef,
+        ai: childAI
+      });
+      if (!proj) return;
+      proj.sourceBarrel = barrel;
+      if (maxDrones > 0) parent.children.push(proj);
+    }
+
+    function updateEntityPartsAndFire(entity, tSec, dtSec) {
+      if (!entity.ref) return;
+
+      let sections = entity.ref.tsections;
+      if (sections) {
+        for (let i = 0; i < sections.length; i++) {
+          let sec = sections[i];
+          let pd = entity.partData[sec.source]?.[sec[constants.uid]];
+          if (!pd) pd = entity.partData[sec.source][sec[constants.uid]] = {};
+          let rdata = sec.rotationData || {};
+          if (rdata.behavior === 'constant') {
+            pd.rotate = (rdata.rotationSpeed || 0) * tSec * 0.7;
+          } else if (rdata.behavior === 'auto') {
+            pd.rotate = Math.sin(tSec * 0.55 + entity.id * 1.7 + i * 2.1) * 0.85 + entity.d;
+          }
+        }
+      }
+
+      let auras = entity.ref.tauras;
+      if (auras) {
+        for (let i = 0; i < auras.length; i++) {
+          let aura = auras[i];
+          let pd = entity.partData[aura.source]?.[aura[constants.uid]];
+          if (!pd) pd = entity.partData[aura.source][aura[constants.uid]] = {};
+          pd.passive = 0;
+        }
+      }
+
+      if (entity.ai && entity.ai.attack && entity.ref.tbarrels) {
+        let barrels = entity.ref.tbarrels;
+        for (let i = 0; i < barrels.length; i++) {
+          let barrel = barrels[i];
+          let bdata = barrel.data || {};
+          if (bdata.visualOnly) continue;
+
+          let pd = entity.partData[barrel.source]?.[barrel[constants.uid]];
+          if (!pd) pd = entity.partData[barrel.source][barrel[constants.uid]] = {};
+
+          let reload = Math.max(0.45, (bdata.reload || 1) * 1.35);
+          let timer = entity.barrelTimers.get(barrel);
+          if (timer === undefined) {
+            timer = reload * ((bdata.offset || 0) % 1) + Math.random() * 0.4;
+          }
+          timer -= dtSec;
+          if (timer <= 0) {
+            timer = reload;
+            let bWorldX = pd.rx !== undefined ? (pd.rx - gameW) * iGameScale + cameraX : entity.x;
+            let bWorldY = pd.ry !== undefined ? (pd.ry - gameH) * iGameScale + cameraY : entity.y;
+            let bAngle = pd.rd !== undefined ? pd.rd : entity.d + (barrel.d || 0);
+            let bScale = pd.rsize ? pd.rsize / entity.radius : 1;
+            fireBarrel(entity, barrel, pd, bAngle, bWorldX, bWorldY, bScale);
+          }
+          entity.barrelTimers.set(barrel, timer);
+        }
+      }
+    }
+
+    function simulate(tSec, dtSec) {
+      for (let i = entities.length - 1; i >= 0; i--) {
+        const e = entities[i];
+
+        if (e.life !== Infinity) {
+          e.life -= dtSec;
+          if (e.life <= 0) {
+            e.dead = true;
+            entities.splice(i, 1);
+            continue;
+          }
+          if (e.fadeOut && e.life < 0.35) {
+            e.alpha = Math.max(0, e.life / 0.35);
+            e.sizeM = 1 + (1 - e.alpha) * 0.25;
+          }
+        }
+
+        if (e.ai) {
+          const ai = e.ai;
+          if (ai.type === 'orbit') {
+            let a = tSec * ai.speed + ai.phase;
+            e.x = ai.cx + Math.cos(a) * ai.rx;
+            e.y = ai.cy + Math.sin(a) * ai.ry;
+            if (ai.targetX !== undefined) {
+              e.d = Math.atan2(ai.targetY - e.y, ai.targetX - e.x) + Math.sin(tSec * 0.7 + e.id) * 0.35;
+            } else {
+              e.d = a + Math.PI * 0.5;
+            }
+          } else if (ai.type === 'anchor') {
+            e.x = ai.cx + Math.sin(tSec * 0.2 + e.id) * 8;
+            e.y = ai.cy + Math.cos(tSec * 0.18 + e.id) * 8;
+          } else if (ai.type === 'drift') {
+            e.x = ai.cx + Math.cos(tSec * ai.speed + (ai.phase || 0)) * ai.amp;
+            e.y = ai.cy + Math.sin(tSec * ai.speed * 0.85 + (ai.phase || 0)) * ai.amp;
+          } else if (ai.type === 'trap') {
+            e.vx *= Math.pow(0.18, dtSec);
+            e.vy *= Math.pow(0.18, dtSec);
+            e.x += e.vx * dtSec * 60;
+            e.y += e.vy * dtSec * 60;
+          } else if (ai.type === 'drone') {
+            let p = ai.parent;
+            if (p && !p.dead) {
+              let targetAngle = tSec * 0.55 + ai.phase;
+              let tx = p.x + Math.cos(targetAngle) * ai.orbitDist;
+              let ty = p.y + Math.sin(targetAngle) * ai.orbitDist;
+              let dx = tx - e.x, dy = ty - e.y;
+              e.vx += dx * 0.008 * dtSec * 60;
+              e.vy += dy * 0.008 * dtSec * 60;
+              e.vx *= Math.pow(0.25, dtSec);
+              e.vy *= Math.pow(0.25, dtSec);
+              e.x += e.vx * dtSec * 60;
+              e.y += e.vy * dtSec * 60;
+              e.d = Math.atan2(e.vy, e.vx);
+            }
+          }
+        } else {
+          e.x += e.vx * dtSec * 60;
+          e.y += e.vy * dtSec * 60;
+        }
+
+        if (e.rotSpeed) e.d += e.rotSpeed * dtSec;
+
+        e.rd = constants.getRotation(0, e, e, now);
+        e.rAlpha = e.alpha;
+        e.renderRadius = e.radius * (e.data.renderSize >= 0 ? e.data.renderSize : 1);
+        e.rRadius = e.renderRadius * e.sizeM;
+        e.rsize = e.radius * e.sizeM;
+
+        let c = (e.ref && e.ref.data && e.ref.data.color >= 0) ? e.ref.data.color : e.color;
+        e.renderColor = radiantTint(c, e.radiant);
+
+        updateEntityPartsAndFire(e, tSec, dtSec);
+      }
+    }
+
+    // =========================================================================
+    // Main Render Loop
+    // =========================================================================
+    function draw(frameNow) {
+      now = frameNow;
+      dt = Math.min(50, Math.max(1, now - lastDraw));
+      lastDraw = now;
+      sTicks = dt / 1000 * 60;
+      const tSec = now * 0.001;
+      const dtSec = dt * 0.001;
+
+      let radiantR = now * 0.002;
+      let rainbowR = now * 0.0008;
+      let transR = (now * 0.001) % 4;
+      let christmasR = (now * 0.0015) % 2;
+
+      radiantColor = constants.toInt(
+        127.5 * (1 + Math.sin(radiantR)),
+        127.5 * (1 + Math.sin(radiantR + constants.deg60)),
+        127.5 * (1 + Math.sin(radiantR + constants.deg120))
+      );
+      rainbowColor = hue(rainbowR);
+      christmasColor = christmasR < 1
+        ? averageColors(16711680, 65280, christmasR)
+        : averageColors(65280, 16711680, christmasR - 1);
+
+      let m = transR > 2;
+      if (m) transR -= 2;
+      if (transR < 0.2) transColor = averageColors(16777215, m ? 16230584 : 5623292, transR * 5);
+      else if (transR < 1.4) transColor = m ? 16230584 : 5623292;
+      else if (transR < 1.6) transColor = averageColors(16777215, m ? 16230584 : 5623292, 2 + (1.2 - transR) * 5);
+      else transColor = 16777215;
+
+      cameraS = 1.05;
+      iCameraS = 1 / cameraS;
+      gameScale = cscale * iCameraS;
+      iGameScale = icscale * cameraS;
+
+      cameraX = Math.sin(tSec * 0.08) * 180;
+      cameraY = Math.cos(tSec * 0.06) * 110;
+
+      bLeft = 0; bBottom = 0; bRight = screenW; bTop = screenH;
+
+      activeCtx = ctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = toRgb(13487565);
+      ctx.fillRect(0, 0, screenW, screenH);
+
+      let sw = hw * cs * 0.5 * cameraS;
+      let sh = hh * cs * 0.5 * cameraS;
+      backgrounds.grid(sw, sh, 40, 4, 13158600, cameraX, cameraY);
+
+      if (sanc) {
+        let sancRx = (sanc.x - cameraX) * gameScale + gameW;
+        let sancRy = (sanc.y - cameraY) * gameScale + gameH;
+        let zoneHalf = 195 * gameScale;
+        ctx.fillStyle = 'rgba(0, 176, 225, 0.16)';
+        ctx.fillRect(sancRx - zoneHalf, sancRy - zoneHalf, zoneHalf * 2, zoneHalf * 2);
+      }
+
+      simulate(tSec, dtSec);
+
+      for (let i = 0; i < entities.length; i++) {
+        let e = entities[i];
+        if (!e.ref) continue;
+        constants.updatePath(
+          e, e, e, dt, sTicks, now, false, true,
+          cameraX, cameraY, gameW, gameH, gameScale, iGameScale,
+          updateJoints, addParticle, 0, 1, 1, e.rd
+        );
+        let b = e.bounds;
+        e.visible = (b.right >= bLeft && b.top >= bBottom && b.left <= bRight && b.bottom <= bTop);
+      }
+
+      for (let i = gameParticlesUnder.length - 1; i >= 0; i--) {
+        let p = gameParticlesUnder[i];
+        updateParticle(p, gameParticlesUnder, i);
+        if (drawParticle(p)) gameParticlesUnder.splice(i, 1);
+      }
+
+      for (let i = 0; i < entities.length; i++) {
+        let e = entities[i];
+        if (!e.ref) continue;
+        if (e.radiant > 1 && e.radiantBase) {
+          drawRadiantAuraRaw(e.rAlpha, e.rx, e.ry, e.rd, e.radiant, e.renderColor, e.rRadius, e.radiantBase);
+        }
+        if (e.radiantBase && e.radiant > 0 && e.visible && Math.random() * 600 < e.rsize) {
+          let rs = e.rsize;
+          let S1 = Math.random() * Math.PI * 2;
+          let S2 = Math.random() * rs;
+          let color = (e.ref && e.ref.data && e.ref.data.color >= 0) ? e.ref.data.color : e.color;
+          addParticle('over', e.x + S2 * Math.sin(S1), e.y + S2 * Math.cos(S1), (Math.random() - 0.5) * e.radiant, (Math.random() - 0.5) * e.radiant, 6 * (1 + Math.random() * (e.radiant - 1)), 0, 0, color, 60, e.rAlpha, e.radiant);
+        }
+      }
+
+      const sorted = entities.slice().sort((a, b) => (a.data.layer || 127) - (b.data.layer || 127));
+
+      for (let layerPass = -1; layerPass <= 1; layerPass++) {
+        for (let i = 0; i < sorted.length; i++) {
+          let e = sorted[i];
+          if (!e.ref || !e.visible || e.rAlpha < 0.01) continue;
+          let color = (e.ref && e.ref.data && e.ref.data.color >= 0) ? e.ref.data.color : e.color;
+
+          if (e.rAlpha >= 0.99) {
+            activeCtx = ctx;
+            drawObject(e.ref.render, e.partData, gameScale, 0, 0, e.rsize, e, e.radiant, color, undefined, undefined, layerPass, 0, 0, e);
+          } else {
+            let left = Math.max(0, Math.floor(e.bounds.left));
+            let bottom = Math.max(0, Math.floor(e.bounds.bottom));
+            let right = Math.min(screenW, Math.ceil(e.bounds.right));
+            let top = Math.min(screenH, Math.ceil(e.bounds.top));
+            let w = right - left, h = top - bottom;
+            if (w > 0 && h > 0) {
+              activeCtx = ctx2;
+              ctx2.clearRect(0, 0, w, h);
+              drawObject(e.ref.render, e.partData, gameScale, -left, -bottom, e.rsize, e, e.radiant, color, undefined, undefined, layerPass, 0, 0, e);
+              activeCtx = ctx;
+              ctx.globalAlpha = e.rAlpha;
+              ctx.drawImage(canvas2, 0, 0, w, h, left, bottom, w, h);
+              ctx.globalAlpha = 1;
+            }
+          }
+        }
+      }
+
+      activeCtx = ctx;
+      for (let i = gameParticlesOver.length - 1; i >= 0; i--) {
+        let p = gameParticlesOver[i];
+        updateParticle(p, gameParticlesOver, i);
+        if (drawParticle(p)) gameParticlesOver.splice(i, 1);
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
